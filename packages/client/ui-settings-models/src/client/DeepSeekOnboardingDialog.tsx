@@ -11,7 +11,7 @@ import type { ReactNode } from 'react'
 import type { IApiClient } from '@deepseek-ai/dsh-api-remotes/client'
 import type { SnapshotStore } from '@deepseek-ai/dsh-client-runtime/client'
 import type { InjectFace, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
-import type { ModelsSettingsState, ModelsSettingsStore } from './store.ts'
+import type { ModelsSettingsState, ModelsSettingsStore } from '@deepseek-ai/dsh-client-ui-settings/client'
 import { onboardingReadiness } from './store.ts'
 import type { SettingsSchemaOperations } from './schema-operations.ts'
 import { ProviderEditor } from './ProviderEditor.tsx'
@@ -26,7 +26,7 @@ export interface DeepSeekOnboardingInjected {
     models: SnapshotStore<ModelsSettingsState>
   }
   /** Shared Models-page join controller. */
-  controller: ModelsSettingsStore
+  controller: Pick<ModelsSettingsStore, 'store' | 'load'>
   /** Existing wire face reused by the Models credential editor. */
   api: Pick<IApiClient, 'settings' | 'credentials' | 'llm'>
   /** Settings schema and immutable path callbacks. */

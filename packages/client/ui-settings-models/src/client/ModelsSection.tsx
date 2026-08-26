@@ -18,8 +18,8 @@ import type { IApiClient } from '@deepseek-ai/dsh-api-remotes/client'
 import { Button, IconPlusOutline16, Modal } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { InjectFace } from '@deepseek-ai/dsh-client-ui-slots'
 import { CustomProviderCard } from './CustomProviderCard.tsx'
+import type { ModelsSettingsStore, ProviderRow } from '@deepseek-ai/dsh-client-ui-settings/client'
 import { deriveKeyRef, messageOf, protocolChoices, providerUsable } from './store.ts'
-import type { ModelsSettingsStore, ProviderRow } from './store.ts'
 import type { SettingsSchemaOperations } from './schema-operations.ts'
 import { ProviderEditor, type ProviderEditorProps } from './ProviderEditor.tsx'
 import type { en } from './locales.ts'
@@ -28,7 +28,7 @@ import styles from './ModelsSection.module.css'
 /** Injected dependencies of {@link ModelsSection} (slot `inject`). */
 export interface ModelsSectionInjected {
   /** The page store (loaded on mount, refreshed on pushed invalidations). */
-  controller: ModelsSettingsStore
+  controller: Pick<ModelsSettingsStore, 'store' | 'load'>
   hooks: {
     /** Page snapshot bound by the UI renderer as useSnapshot. */
     snapshot: ModelsSettingsStore['store']
@@ -101,7 +101,7 @@ function renderProviderEditor({ target, ...props }: ProviderEditorRenderProps): 
  */
 export async function removeProviderProfile(
   api: Pick<IApiClient, 'settings' | 'credentials'>,
-  controller: ModelsSettingsStore,
+  controller: Pick<ModelsSettingsStore, 'load'>,
   target: { settingsNs: string; settingsPath: readonly string[]; credentialRef?: string },
 ): Promise<string | undefined> {
   try {

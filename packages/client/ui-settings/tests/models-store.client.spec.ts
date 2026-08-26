@@ -43,7 +43,7 @@ const NAMESPACES = [
 
 function api(overrides: {
   providers?: () => Promise<RpcResponse<{ providers: typeof DIRECTORY }>>
-  describeSettings?: () => Promise<RpcResponse<{ writable: boolean; namespaces: typeof NAMESPACES }>>
+  describeSettings?: () => Promise<RpcResponse<{ writable: boolean; hasDocument?: boolean; namespaces: readonly unknown[] }>>
   describeCredentials?: (refs: string[]) => Promise<RpcResponse<{ credentials: Record<string, unknown> }>>
 } = {}) {
   const seenRefs: string[][] = []
@@ -73,10 +73,17 @@ function api(overrides: {
   return { face, mirror: new SettingsDescribeMirror(wire), seenRefs }
 }
 
+function pageStore(
+  face: ReturnType<typeof api>['face'],
+  mirror: SettingsDescribeMirror,
+): ModelsSettingsStore {
+  return new ModelsSettingsStore(face as never, settingsSchema, mirror)
+}
+
 describe('ModelsSettingsStore', () => {
   it('joins rows with configured, removable, and credential state', async () => {
     const { face, mirror, seenRefs } = api()
-    const store = new ModelsSettingsStore(face, settingsSchema, mirror)
+    const store = pageStore(face, mirror)
     await store.load()
     const state = store.store.getSnapshot()
     expect(state.status).toBe('ready')
@@ -126,7 +133,7 @@ describe('ModelsSettingsStore', () => {
         }],
       })),
     })
-    const store = new ModelsSettingsStore(face, settingsSchema, mirror)
+    const store = pageStore(face, mirror)
     await store.load()
     expect(store.store.getSnapshot().rows[0]?.apiKeyEnv).toBeUndefined()
     expect(seenRefs).toEqual([])
@@ -134,7 +141,7 @@ describe('ModelsSettingsStore', () => {
 
   it('degrades the credential badge, not the page, when the credential domain fails', async () => {
     const { face, mirror } = api({ describeCredentials: () => Promise.resolve(fail('no provider')) })
-    const store = new ModelsSettingsStore(face, settingsSchema, mirror)
+    const store = pageStore(face, mirror)
     await store.load()
     const state = store.store.getSnapshot()
     expect(state.status).toBe('ready')
@@ -146,7 +153,7 @@ describe('ModelsSettingsStore', () => {
     const { face, mirror } = api({
       describeCredentials: () => Promise.reject(new Error('credential transport down')),
     })
-    const store = new ModelsSettingsStore(face, settingsSchema, mirror)
+    const store = pageStore(face, mirror)
     await expect(store.load()).resolves.toBeUndefined()
     expect(store.store.getSnapshot()).toMatchObject({
       status: 'ready',
@@ -158,18 +165,18 @@ describe('ModelsSettingsStore', () => {
     const { face, mirror } = api({
       describeCredentials: async () => { throw 'credential transport refusal' },
     })
-    const store = new ModelsSettingsStore(face, settingsSchema, mirror)
+    const store = pageStore(face, mirror)
     await expect(store.load()).resolves.toBeUndefined()
     expect(store.store.getSnapshot().credentialError).toBe('credential transport refusal')
   })
 
   it('surfaces a directory failure and keeps the last good rows', async () => {
     const { face, mirror } = api()
-    const store = new ModelsSettingsStore(face, settingsSchema, mirror)
+    const store = pageStore(face, mirror)
     await store.load()
     expect(store.store.getSnapshot().rows).toHaveLength(4)
     const broken = api({ providers: () => Promise.resolve(fail('directory down')) })
-    const failing = new ModelsSettingsStore(broken.face, settingsSchema, broken.mirror)
+    const failing = pageStore(broken.face, broken.mirror)
     await failing.load()
     expect(failing.store.getSnapshot()).toMatchObject({ status: 'error', error: 'directory down' })
     // The first store's snapshot is untouched by the second's failure.
@@ -190,7 +197,7 @@ describe('ModelsSettingsStore', () => {
         return ok({ providers: DIRECTORY })
       },
     })
-    const store = new ModelsSettingsStore(face, settingsSchema, mirror)
+    const store = pageStore(face, mirror)
     const first = store.load()
     const second = store.load()
     release?.()
@@ -220,7 +227,7 @@ describe('edge joins', () => {
         ] as never,
       })),
     })
-    const store = new ModelsSettingsStore(face, settingsSchema, mirror)
+    const store = pageStore(face, mirror)
     await store.load()
     const state = store.store.getSnapshot()
     expect(state.rows[0]).toMatchObject({ configured: true, removable: false })
@@ -240,7 +247,7 @@ describe('edge joins', () => {
         ] as never,
       })),
     })
-    const store = new ModelsSettingsStore(face, settingsSchema, mirror)
+    const store = pageStore(face, mirror)
     await store.load()
     expect(seenRefs).toEqual([])
     expect(store.store.getSnapshot().status).toBe('ready')
@@ -248,18 +255,14 @@ describe('edge joins', () => {
 
   it('surfaces a settings describe failure', async () => {
     const { face, mirror } = api({ describeSettings: () => Promise.resolve(fail('settings down')) })
-    const store = new ModelsSettingsStore(face, settingsSchema, mirror)
+    const store = pageStore(face, mirror)
     await store.load()
     expect(store.store.getSnapshot()).toMatchObject({ status: 'error', error: 'settings down' })
   })
 
   it('reports a terminally unavailable settings mirror precisely', async () => {
     const { face } = api()
-    const store = new ModelsSettingsStore(
-      face,
-      settingsSchema,
-      new SettingsDescribeMirror(face, 'memory'),
-    )
+    const store = pageStore(face, new SettingsDescribeMirror(face as never, 'memory'))
     await store.load()
     expect(store.store.getSnapshot()).toMatchObject({
       status: 'error',
@@ -277,7 +280,7 @@ describe('edge joins', () => {
           : fail('settings refresh down'))
       },
     })
-    const store = new ModelsSettingsStore(face, settingsSchema, mirror)
+    const store = pageStore(face, mirror)
     await store.load()
     await mirror.load()
     expect(mirror.getSnapshot().error).toBe('settings refresh down')
@@ -289,7 +292,7 @@ describe('edge joins', () => {
   it('stringifies a non-Error load failure', async () => {
     // The wire can surface non-Error throwables; the store must stringify them.
     const { face, mirror } = api({ providers: async () => { throw 'plain refusal' } })
-    const store = new ModelsSettingsStore(face, settingsSchema, mirror)
+    const store = pageStore(face, mirror)
     await store.load()
     expect(store.store.getSnapshot()).toMatchObject({ status: 'error', error: 'plain refusal' })
   })
@@ -308,7 +311,7 @@ describe('edge joins', () => {
         return ok({ providers: DIRECTORY })
       },
     })
-    const store = new ModelsSettingsStore(face, settingsSchema, mirror)
+    const store = pageStore(face, mirror)
     const first = store.load()
     const second = store.load()
     await second
@@ -346,9 +349,9 @@ describe('protocolChoices', () => {
       applies: 'live',
       secrets: [],
       revision: 0,
-    }, {
+    } as never, {
       ...settingsSchema,
-      rehydrate: () => ({}),
+      rehydrate: () => ({}) as never,
       nodeAtPath: () => undefined,
     })).toEqual([])
   })
@@ -361,10 +364,10 @@ describe('protocolChoices', () => {
       applies: 'live',
       secrets: [],
       revision: 0,
-    }, {
+    } as never, {
       ...settingsSchema,
-      rehydrate: () => ({}),
-      nodeAtPath: () => ({ type: 'union', list: [{ value: 'openai' }, { value: 1 }, { value: 'anthropic' }] }),
+      rehydrate: () => ({}) as never,
+      nodeAtPath: () => ({ type: 'union', list: [{ value: 'openai' }, { value: 1 }, { value: 'anthropic' }] } as never),
     })).toEqual(['openai', 'anthropic'])
   })
 })
@@ -372,7 +375,7 @@ describe('protocolChoices', () => {
 describe('ModelsSettingsStore writes', () => {
   it('writes a credential then reloads the join', async () => {
     const { face, mirror } = api()
-    const store = new ModelsSettingsStore(face, settingsSchema, mirror)
+    const store = pageStore(face, mirror)
     await store.load()
     expect(await store.writeCredential('DEEPSEEK_API_KEY', 'sk-test')).toBeUndefined()
     expect(store.store.getSnapshot().status).toBe('ready')
@@ -381,13 +384,13 @@ describe('ModelsSettingsStore writes', () => {
   it('returns a host refusal or a thrown transport failure from writeCredential', async () => {
     const refused = api()
     refused.face.credentials.set = () => Promise.resolve(fail('bad key'))
-    const refusedStore = new ModelsSettingsStore(refused.face, settingsSchema, refused.mirror)
+    const refusedStore = pageStore(refused.face, refused.mirror)
     await refusedStore.load()
     expect(await refusedStore.writeCredential('DEEPSEEK_API_KEY', 'sk-test')).toBe('bad key')
 
     const thrown = api()
     thrown.face.credentials.set = () => Promise.reject(new Error('offline'))
-    const thrownStore = new ModelsSettingsStore(thrown.face, settingsSchema, thrown.mirror)
+    const thrownStore = pageStore(thrown.face, thrown.mirror)
     await thrownStore.load()
     expect(await thrownStore.writeCredential('DEEPSEEK_API_KEY', 'sk-test')).toBe('offline')
   })
@@ -395,7 +398,7 @@ describe('ModelsSettingsStore writes', () => {
   it('removes a managed credential then the provider profile', async () => {
     const { face, mirror } = api()
     face.settings.mutate = () => Promise.resolve(ok({}))
-    const store = new ModelsSettingsStore(face, settingsSchema, mirror)
+    const store = pageStore(face, mirror)
     await store.load()
     expect(await store.removeProvider({
       settingsNs: 'llm-pi-ai',
@@ -409,7 +412,7 @@ describe('ModelsSettingsStore writes', () => {
     const unset = vi.fn()
     face.credentials.unset = unset
     face.settings.mutate = () => Promise.resolve(ok({}))
-    const store = new ModelsSettingsStore(face, settingsSchema, mirror)
+    const store = pageStore(face, mirror)
     await store.load()
     expect(await store.removeProvider({
       settingsNs: 'llm-pi-ai',
@@ -421,9 +424,7 @@ describe('ModelsSettingsStore writes', () => {
   it('returns a credential or settings refusal from removeProvider', async () => {
     const credentialFail = api()
     credentialFail.face.credentials.unset = () => Promise.resolve(fail('key locked'))
-    const credentialStore = new ModelsSettingsStore(
-      credentialFail.face, settingsSchema, credentialFail.mirror,
-    )
+    const credentialStore = pageStore(credentialFail.face, credentialFail.mirror)
     await credentialStore.load()
     expect(await credentialStore.removeProvider({
       settingsNs: 'llm-pi-ai',
@@ -433,9 +434,7 @@ describe('ModelsSettingsStore writes', () => {
 
     const settingsFail = api()
     settingsFail.face.settings.mutate = () => Promise.resolve(fail('conflict'))
-    const settingsStore = new ModelsSettingsStore(
-      settingsFail.face, settingsSchema, settingsFail.mirror,
-    )
+    const settingsStore = pageStore(settingsFail.face, settingsFail.mirror)
     await settingsStore.load()
     expect(await settingsStore.removeProvider({
       settingsNs: 'llm-pi-ai',
@@ -446,7 +445,7 @@ describe('ModelsSettingsStore writes', () => {
   it('returns a thrown transport failure from removeProvider', async () => {
     const { face, mirror } = api()
     face.settings.mutate = () => Promise.reject(new Error('offline'))
-    const store = new ModelsSettingsStore(face, settingsSchema, mirror)
+    const store = pageStore(face, mirror)
     await store.load()
     expect(await store.removeProvider({
       settingsNs: 'llm-pi-ai',
