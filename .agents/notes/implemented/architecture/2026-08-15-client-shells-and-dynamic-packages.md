@@ -28,6 +28,8 @@ Shared UI libraries still expose synchronous TypeScript and React values to many
 
 `packages/client/web` keeps Cordis as matching peer and development dependencies and uses modules and static UI packages as development compilation inputs. `apps/web` consumes built package exports rather than aliases into workspace source.
 
+A second compilation shell (`apps/web-vue` plus `packages/client/web-vue`) is served at `/vue/` by the same `dsh web` host. The [parallel Vue frontend note](2026-08-27-parallel-vue-vuetify-frontend.md) owns that split, the Vue allowlist, and the settings-store lift; this note still owns the React shell's layering and shared-module baseline.
+
 The `staticLinked` preset leaves every bare specifier as an external import in `lib/index.js` and emits relative CSS assets beside it. The Vite host resolves and deduplicates those imports and decides final chunk boundaries. A static library therefore does not copy the host's bundling policy into its own artifact.
 
 ### Shared module requests
@@ -84,3 +86,5 @@ The startup protocol depends on the modules and runtime package ids, and modules
 The shell consumes built `lib/` products, so source and browser artifacts can drift until the relevant build or watcher runs. Typechecking source alone does not prove the served application uses the same code.
 
 The two static UI libraries remain deliberate exceptions. Converting either one to a dynamic package requires moving all value consumers to services or slots and removing its identity from the static seed in the same change.
+
+The Vue shell is a second staticLinked kernel with a smaller seed table (Cordis and `ui-slots` only). It does not replace this note's React `PLATFORM_MODULES` baseline.

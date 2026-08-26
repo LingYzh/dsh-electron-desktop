@@ -21,6 +21,9 @@ import type {} from '@deepseek-ai/dsh-settings/types'
 import { SettingsSchemaService } from './schema.ts'
 import { SettingsScopeBinder } from './settings-scope.ts'
 import { SettingsDescribeMirror } from './settings-mirror.ts'
+import { createSettingsSchemaOperations } from './schema-operations.ts'
+import { ModelsSettingsStore } from './models-store.ts'
+import { createPluginsSettings, type PluginsSettings } from './plugins-settings.ts'
 
 export type {
   SettingsGeneralItemOwnerProps, SettingsHeaderOwnerProps, SettingsOnboardingOwnerProps,
@@ -30,6 +33,29 @@ export type { SettingsScopeController, SettingsScopeBinder } from './settings-sc
 export type { SettingsSchemaService } from './schema.ts'
 export type { SchemaNode } from './schema.ts'
 export type { SettingsDescribeFace, SettingsDescribeView, SettingsMirrorSnapshot } from './settings-mirror.ts'
+export type { SettingsSchemaOperations } from './schema-operations.ts'
+export { createSettingsSchemaOperations } from './schema-operations.ts'
+export {
+  ModelsSettingsStore, deriveKeyRef, messageOf, onboardingReadiness, protocolChoices,
+  providerUsable,
+} from './models-store.ts'
+export type { ModelsSettingsState, OnboardingReadiness, ProviderRow } from './models-store.ts'
+export { apiKeyFailure } from './api-key.ts'
+export type { ApiKeyFailureKey } from './api-key.ts'
+export type { PluginsSettings } from './plugins-settings.ts'
+export {
+  AGENT_LOOP_NS, SHELL_NS, WEB_SEARCH_NS, createPluginsSettings,
+} from './plugins-settings.ts'
+export type {
+  AgentLoopCardFace, AgentLoopCardState, AgentLoopSettings,
+} from './agent-loop-card-controller.ts'
+export type { BashCardFace, BashCardState, BashSettings } from './bash-card-controller.ts'
+export type {
+  WebSearchCardFace, WebSearchCardState, WebSearchSettings,
+} from './web-search-card-controller.ts'
+export type {
+  CardActions, CardFieldSpec, CardFieldState, CardSecretSpec, CardShell,
+} from './card-form.ts'
 
 /**
  * Required services: the wire handle for the mirror's reads and the forwarded
@@ -65,5 +91,38 @@ export function apply(ctx: ClientContext): void {
     void mirror.ensure()
     return () => { for (const dispose of disposers) dispose() }
   }, 'ui-settings: describe mirror invalidations')
-  new SettingsScopeBinder(ctx, { mirror, schema })
+  const settingsScope = new SettingsScopeBinder(ctx, { mirror, schema })
+  const schemaOps = createSettingsSchemaOperations(schema)
+  const modelsSettings = new ModelsSettingsStore(connection.api, schemaOps, settingsScope.describe())
+  ctx.effect(() => {
+    const refreshModels = (): void => {
+      if (modelsSettings.store.getSnapshot().status === 'idle') return
+      void modelsSettings.load()
+    }
+    const remote = ctx.get('remote') as ClientContext['remote']
+    const disposers = [
+      remote.$on('settings/document-updated', refreshModels),
+      remote.$on('credentials/reference-updated', refreshModels),
+      remote.$on('llm/adapters-updated', refreshModels),
+      ctx.on('connection/reset', refreshModels),
+    ]
+    return () => { for (const dispose of disposers) dispose() }
+  }, 'ui-settings: models join invalidations')
+  const pluginsSettings = createPluginsSettings(settingsScope, connection.api)
+  ctx.effect(
+    () => (ctx.get('remote') as ClientContext['remote'])
+      .$on('credentials/reference-updated', (ref) => { pluginsSettings.webSearch.refreshCredential(ref) }),
+    'ui-settings: plugin credential invalidations',
+  )
+  ctx.provide('modelsSettings', modelsSettings)
+  ctx.provide('pluginsSettings', pluginsSettings)
+}
+
+declare module '@deepseek-ai/cordis' {
+  interface Context {
+    /** Shared Models page join (directory × namespaces × credentials). */
+    modelsSettings: ModelsSettingsStore
+    /** Shipped configurable-plugin card controllers. */
+    pluginsSettings: PluginsSettings
+  }
 }

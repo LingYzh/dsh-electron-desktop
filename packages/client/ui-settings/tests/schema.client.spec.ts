@@ -3,6 +3,7 @@ import Schema from '@deepseek-ai/schemastery'
 import { describe, expect, it } from 'vitest'
 import type { SchemaNode } from '../src/client/schema.ts'
 import { SettingsSchemaService } from '../src/client/schema.ts'
+import { createSettingsSchemaOperations } from '../src/client/schema-operations.ts'
 
 const service = new SettingsSchemaService(new Context())
 const wire = (schema: Schema): unknown => JSON.parse(JSON.stringify(schema.toJSON()))
@@ -97,5 +98,19 @@ describe('SettingsSchemaService node traversal', () => {
   it('tolerates structural nodes missing their relation maps', () => {
     expect(service.nodeAtPath({ type: 'object' } as SchemaNode, ['x'])).toBeUndefined()
     expect(service.nodeAtPath({ type: 'dict' } as SchemaNode, ['x'])).toBeUndefined()
+  })
+})
+
+describe('createSettingsSchemaOperations', () => {
+  it('forwards every bound callback onto the schema service', () => {
+    const ops = createSettingsSchemaOperations(service)
+    const schema = ops.rehydrate(wire(Schema.object({ n: Schema.number() })))
+    expect(ops.validate(schema, { n: 1 })).toBeUndefined()
+    expect(ops.nodeAtPath(schema, ['n'])?.type).toBe('number')
+    const value = { n: 1, extra: true }
+    expect(ops.getPath(value, ['n'])).toBe(1)
+    expect(ops.hasPath(value, ['n'])).toBe(true)
+    expect(ops.setPath(value, ['n'], 2)).toEqual({ n: 2, extra: true })
+    expect(ops.deletePath(value, ['extra'])).toEqual({ n: 1 })
   })
 })

@@ -595,6 +595,41 @@
         "tests/**/*.ts"
       ]
     },
+    "packages/client/web-vue": {
+      "project": [
+        "src/**/*.ts",
+        "tests/**/*.ts"
+      ]
+    },
+    "packages/client/ui-vue-app": {
+      "entry": [
+        "src/index.ts",
+        "tests/**/*.spec.ts"
+      ],
+      "project": [
+        "src/**/*.ts",
+        "src/**/*.vue",
+        "tests/**/*.ts"
+      ],
+      "ignoreDependencies": [
+        "@mdi/font"
+      ]
+    },
+    "packages/client/ui-vue-settings": {
+      "entry": [
+        "src/index.ts",
+        "src/*.vue",
+        "tests/**/*.spec.ts"
+      ],
+      "project": [
+        "src/**/*.ts",
+        "src/**/*.vue",
+        "tests/**/*.ts"
+      ],
+      "ignoreDependencies": [
+        "vuetify"
+      ]
+    },
     "packages/client/ui-renderer": {
       "entry": [
         "tests/**/*.spec.tsx"
@@ -624,6 +659,24 @@
         "@types/react-dom",
         "react",
         "react-dom"
+      ]
+    },
+    "apps/web-vue": {
+      "entry": [
+        "src/main.ts",
+        "src/node-module-stub.ts",
+        "vite.config.ts"
+      ],
+      "project": [
+        "src/**/*.ts",
+        "vite.config.ts"
+      ],
+      "ignoreDependencies": [
+        "@deepseek-ai/cordis-plugin-group",
+        "@deepseek-ai/dsh-client-modules",
+        "@deepseek-ai/dsh-client-ui-slots",
+        "@deepseek-ai/dsh-cmdline",
+        "@mdi/font"
       ]
     },
     "apps/cli": {

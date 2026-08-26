@@ -9,7 +9,7 @@
     "build:ts": "tsc -b",
     "build:bundle": "tsdown",
     "build:main": "tsc -b --force && tsdown",
-    "build": "pnpm --filter @deepseek-ai/dsh-web-frontend run build && npm run build:main",
+    "build": "pnpm --filter @deepseek-ai/dsh-web-frontend run build && pnpm --filter @deepseek-ai/dsh-web-vue-frontend run build && npm run build:main",
     "start": "electron lib/main/index.js",
     "pack": "electron-builder --dir",
     "dist": "electron-builder",

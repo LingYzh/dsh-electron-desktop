@@ -12,9 +12,12 @@
  */
 
 import { spawn, type ChildProcess } from 'node:child_process'
+import { readFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { networkInterfaces } from 'node:os'
+import { dirname, extname } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { Context } from '@deepseek-ai/cordis'
 import z from '@deepseek-ai/schemastery'
 import { addHarnessSourceSection } from '@deepseek-ai/dsh-app-boot'
@@ -156,7 +159,8 @@ function webSurfacePrompt(webUrl: string): string {
 function localWebUrl(ctx: Context): string {
   const port = ctx.get('webServer')?.port
   if (port === undefined) throw new Error('web-app: webServer service missing while resolving Web runtime')
-  return `http://${LOOPBACK_HOST}:${String(port)}`
+  const base = `http://${LOOPBACK_HOST}:${String(port)}`
+  return process.env.DSH_CLIENT_UI === 'vue' ? `${base}/vue/` : base
 }
 
 /** Dist location is workspace knowledge of this bundle: resolved through the frontend package exports, not configured. */
@@ -168,6 +172,32 @@ function resolveDistIndex(): string {
     /* v8 ignore next 2 -- reachable only on a checkout without a built dist; the test tree builds it */
     throw new Error('web-app: frontend dist not built; run pnpm run build from the repository root first')
   }
+}
+
+/**
+ * Resolve the Vue dist index when that frontend has been built.
+ * @returns absolute path of Vue `index.html`, or undefined when the dist is absent.
+ */
+function resolveVueDistIndex(): string | undefined {
+  const require = createRequire(import.meta.url)
+  try {
+    return require.resolve('@deepseek-ai/dsh-web-vue-frontend/dist/index.html')
+  } catch {
+    return undefined
+  }
+}
+
+/**
+ * Map a `/vue` request pathname onto the Vue dist root. Extensionless paths
+ * fall back to the SPA index so client-side routes resolve.
+ * @param pathname - decoded URL pathname.
+ * @returns pathname relative to the Vue dist root, starting with `/`.
+ */
+export function vueLookupPath(pathname: string): string {
+  const stripped = pathname === '/vue' ? '/' : pathname.slice('/vue'.length)
+  const path = stripped === '' ? '/' : stripped
+  if (path === '/' || extname(path) === '') return '/'
+  return path
 }
 
 /** Start the maintained platform opener without forwarding Harness credentials. */
@@ -214,8 +244,9 @@ async function openBrowser(url: string): Promise<void> {
 /** Test hooks for the built dist and native browser handoff; production never mutates them. */
 export const internals: {
   resolveDistIndex: () => string
+  resolveVueDistIndex: () => string | undefined
   openBrowser: (url: string) => Promise<void>
-} = { resolveDistIndex, openBrowser }
+} = { resolveDistIndex, resolveVueDistIndex, openBrowser }
 
 /**
  * Mount the Web runtime: dist serving, surface prompt, the bash runtime
@@ -230,7 +261,52 @@ export function apply(ctx: Context, config: Config): void {
   const handoffBrowser = config.openBrowser && !launchedThroughSsh(ctx)
   // Release dependent rows only after bind-dependent trust has been sampled once.
   ctx.provide(WEB_RUNTIME_SERVICE, runtime)
-  ctx.plugin(FrontendStatic, { distIndex: internals.resolveDistIndex() })
+  const reactDistIndex = internals.resolveDistIndex()
+  ctx.plugin(FrontendStatic, { distIndex: reactDistIndex })
+  const reactRoot = dirname(reactDistIndex)
+  const renderReactIndex = async (): Promise<string> =>
+    ctx.webServer.renderIndex(await readFile(reactDistIndex, 'utf8'))
+  ctx.effect(() => ctx.webServer.register({
+    kind: 'exact',
+    path: '/',
+    handler: async (req: IncomingMessage, res: ServerResponse) => {
+      if (req.method !== 'GET' && req.method !== 'HEAD') {
+        res.writeHead(405)
+        res.end()
+        return
+      }
+      const url = new URL(req.url ?? '/', 'http://x')
+      if (url.searchParams.get('ui') === 'vue') {
+        res.writeHead(302, { Location: '/vue/' })
+        res.end()
+        return
+      }
+      await FrontendStatic.serveStatic('/', res, reactRoot, reactDistIndex, renderReactIndex)
+    },
+  }), 'web-app: react index and ui=vue redirect')
+  const vueDistIndex = internals.resolveVueDistIndex()
+  if (vueDistIndex === undefined) {
+    console.error('web-app: Vue frontend dist not built; /vue/ is unavailable until pnpm run build:web-vue')
+  } else {
+    const vueRoot = dirname(vueDistIndex)
+    const renderVueIndex = async (): Promise<string> =>
+      ctx.webServer.renderIndex(await readFile(vueDistIndex, 'utf8'))
+    ctx.effect(() => ctx.webServer.register({
+      kind: 'prefix',
+      path: '/vue',
+      handler: async (req: IncomingMessage, res: ServerResponse) => {
+        if (req.method !== 'GET' && req.method !== 'HEAD') {
+          res.writeHead(405)
+          res.end()
+          return
+        }
+        const pathname = decodeURIComponent(new URL(req.url ?? '/', 'http://x').pathname)
+        await FrontendStatic.serveStatic(
+          vueLookupPath(pathname), res, vueRoot, vueDistIndex, renderVueIndex,
+        )
+      },
+    }), 'web-app: vue dist prefix')
+  }
   if (config.surfaceContext) {
     ctx.inject(['systemPrompt'], (promptCtx) => {
       addHarnessSourceSection(promptCtx, SOURCE_ROOT)

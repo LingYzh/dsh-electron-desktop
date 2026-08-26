@@ -243,6 +243,7 @@ export function gatesForMode(selected: Mode): Gate[] {
         snapshotGate(),
         pnpmScript('build', 'build'),
         pnpmScript('build:web', 'build:web'),
+        pnpmScript('build:web-vue', 'build:web-vue'),
         ...hygieneLeafGates({ artifactNeeds: ['build'] }),
         ...docSyncLeafGates({
           docTypecheckNeeds: ['build'],
@@ -322,6 +323,10 @@ function nodeCompatGates(): Gate[] {
     }),
     pnpmScript('build:web', 'build:web', {
       label: 'Web frontend build',
+      needs: ['build'],
+    }),
+    pnpmScript('build:web-vue', 'build:web-vue', {
+      label: 'Vue frontend build',
       needs: ['build'],
     }),
     ...nodeCompatSmokeGates({ cliSmoke: true }),

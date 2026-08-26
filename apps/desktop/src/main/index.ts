@@ -262,7 +262,10 @@ if (gotTheLock) {
       logInfo(`DSH host engine ready at ${dshHost.url}`)
 
       tray = createTray()
-      mainWindow = createMainWindow(dshHost.url)
+      const uiUrl = process.env.DSH_CLIENT_UI === 'vue'
+        ? `${dshHost.url.replace(/\/$/, '')}/vue/`
+        : dshHost.url
+      mainWindow = createMainWindow(uiUrl)
     } catch (error) {
       const errStr = error instanceof Error ? (error.stack || error.message) : String(error)
       logError('Failed to start desktop application:', errStr)

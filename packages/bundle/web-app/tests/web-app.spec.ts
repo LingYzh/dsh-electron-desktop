@@ -16,7 +16,7 @@ import { Context } from '@deepseek-ai/cordis'
 import { createLaunchEnvironmentSnapshot, DSH_LAUNCH_ENVIRONMENT_KEY } from '@deepseek-ai/dsh-launch-environment'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
 import type { WebServer } from '@deepseek-ai/dsh-host-webserver'
-import { apply, Config, internals } from '../src/index.ts'
+import { apply, Config, internals, vueLookupPath } from '../src/index.ts'
 
 vi.mock('node:child_process', async importOriginal => ({
   ...await importOriginal<typeof import('node:child_process')>(),
@@ -43,12 +43,14 @@ afterEach(() => {
   vi.mocked(spawn).mockReset()
   vi.unstubAllEnvs()
   internals.resolveDistIndex = originalResolve
+  internals.resolveVueDistIndex = originalResolveVue
   internals.openBrowser = originalOpenBrowser
   if (dist !== undefined) rmSync(dist, { recursive: true, force: true })
   dist = undefined
 })
 
 const originalResolve = internals.resolveDistIndex
+const originalResolveVue = internals.resolveVueDistIndex
 const originalOpenBrowser = internals.openBrowser
 
 type BrowserLauncher = ChildProcess & { stderr: PassThrough }
@@ -58,19 +60,39 @@ function launcher(): BrowserLauncher {
   return Object.assign(new EventEmitter(), { stderr: new PassThrough() }) as unknown as BrowserLauncher
 }
 
-/** Stage a dist fixture and point the bundle's resolver at it. */
+/** Stage React and Vue dist fixtures and point the bundle's resolvers at them. */
 function stageDist(): string {
   dist = mkdtempSync(join(tmpdir(), 'dsh-web-app-'))
   mkdirSync(join(dist, 'dist'))
   const index = join(dist, 'dist', 'index.html')
   writeFileSync(index, '<head></head><body>shell</body>')
   internals.resolveDistIndex = () => index
+  mkdirSync(join(dist, 'vue-dist'))
+  mkdirSync(join(dist, 'vue-dist', 'assets'))
+  const vueIndex = join(dist, 'vue-dist', 'index.html')
+  writeFileSync(vueIndex, '<head></head><body>vue-shell</body>')
+  writeFileSync(join(dist, 'vue-dist', 'assets', 'app.js'), 'window.VUE=1')
+  internals.resolveVueDistIndex = () => vueIndex
   return index
 }
 
-/** A fake webServer capturing the fallback seat and index taps. */
-function fakeHttpServer(host: '127.0.0.1' | '0.0.0.0' = '127.0.0.1'): { server: WebServer; seat: () => unknown } {
+interface NamedRoute {
+  kind: 'exact' | 'prefix'
+  path: string
+  handler: (req: { url?: string; method?: string }, res: {
+    writeHead: (code: number, headers?: Record<string, string>) => void
+    end: (chunk?: string | Buffer) => void
+  }) => void | Promise<void>
+}
+
+/** A fake webServer capturing the fallback seat, named routes, and index taps. */
+function fakeHttpServer(host: '127.0.0.1' | '0.0.0.0' = '127.0.0.1'): {
+  server: WebServer
+  seat: () => unknown
+  routes: NamedRoute[]
+} {
   let fallback: unknown
+  const routes: NamedRoute[] = []
   const server = {
     host,
     port: 4567,
@@ -78,9 +100,16 @@ function fakeHttpServer(host: '127.0.0.1' | '0.0.0.0' = '127.0.0.1'): { server: 
       fallback = handler
       return () => { fallback = undefined }
     },
-    renderIndex: (html: string) => html,
+    register: (route: NamedRoute) => {
+      routes.push(route)
+      return () => {
+        const at = routes.indexOf(route)
+        if (at !== -1) routes.splice(at, 1)
+      }
+    },
+    renderIndex: (html: string) => `<!--__DSH_BOOT__-->${html}`,
   } as unknown as WebServer
-  return { server, seat: () => fallback }
+  return { server, seat: () => fallback, routes }
 }
 
 /** A fake Loader whose settlement the test controls (the URL line waits on it). */
@@ -374,5 +403,135 @@ describe('web-app runtime glue', () => {
     errored.emit('error', new Error('spawn failed'))
     await errorAssertion
     expect(errored.listenerCount('close')).toBe(0)
+  })
+})
+
+describe('vueLookupPath', () => {
+  it('strips the /vue prefix and maps extensionless paths to the SPA index', () => {
+    expect(vueLookupPath('/vue')).toBe('/')
+    expect(vueLookupPath('/vue/')).toBe('/')
+    expect(vueLookupPath('/vue/settings')).toBe('/')
+    expect(vueLookupPath('/vue/assets/app.js')).toBe('/assets/app.js')
+  })
+})
+
+function collectResponse(): {
+  res: { writeHead: (code: number, headers?: Record<string, string>) => void; end: (chunk?: string | Buffer) => void }
+  result: () => { status: number; headers: Record<string, string>; body: string }
+} {
+  let status = 0
+  const headers: Record<string, string> = {}
+  let body: string | Buffer = ''
+  return {
+    res: {
+      writeHead(code, hdrs) {
+        status = code
+        Object.assign(headers, hdrs ?? {})
+      },
+      end(chunk) {
+        if (chunk !== undefined) body = chunk
+      },
+    },
+    result: () => ({ status, headers, body: String(body) }),
+  }
+}
+
+describe('parallel Vue frontend routes', () => {
+  it('serves React at /, Vue at /vue/, and redirects ?ui=vue', async () => {
+    stageDist()
+    const ctx = new Context()
+    const { server, routes } = fakeHttpServer()
+    ctx.provide('webServer', server)
+    provideLoader(ctx)
+    vi.spyOn(console, 'log').mockImplementation(() => {})
+    apply(ctx, new Config({ openBrowser: false, printUrl: false, surfaceContext: false, trustedHosts: [] }))
+    await ctx.plugin({ apply: () => {} })
+
+    const root = routes.find(route => route.kind === 'exact' && route.path === '/')
+    const vue = routes.find(route => route.kind === 'prefix' && route.path === '/vue')
+    expect(root).toBeDefined()
+    expect(vue).toBeDefined()
+
+    const react = collectResponse()
+    await root!.handler({ url: '/', method: 'GET' }, react.res)
+    expect(react.result().status).toBe(200)
+    expect(react.result().body).toContain('__DSH_BOOT__')
+    expect(react.result().body).toContain('shell')
+    expect(react.result().body).not.toContain('vue-shell')
+
+    const rootHead = collectResponse()
+    await root!.handler({ method: 'HEAD' }, rootHead.res)
+    expect(rootHead.result().status).toBe(200)
+
+    const redirect = collectResponse()
+    await root!.handler({ url: '/?ui=vue', method: 'GET' }, redirect.res)
+    expect(redirect.result()).toMatchObject({ status: 302, headers: { Location: '/vue/' } })
+
+    const vueIndex = collectResponse()
+    await vue!.handler({ url: '/vue/', method: 'GET' }, vueIndex.res)
+    expect(vueIndex.result().status).toBe(200)
+    expect(vueIndex.result().body).toContain('__DSH_BOOT__')
+    expect(vueIndex.result().body).toContain('vue-shell')
+
+    const vueAsset = collectResponse()
+    await vue!.handler({ url: '/vue/assets/app.js', method: 'GET' }, vueAsset.res)
+    expect(vueAsset.result().status).toBe(200)
+    expect(vueAsset.result().body).toContain('window.VUE=1')
+
+    const vueSpa = collectResponse()
+    await vue!.handler({ url: '/vue/settings/models', method: 'GET' }, vueSpa.res)
+    expect(vueSpa.result().status).toBe(200)
+    expect(vueSpa.result().body).toContain('vue-shell')
+
+    const vueHead = collectResponse()
+    await vue!.handler({ url: '/vue/', method: 'HEAD' }, vueHead.res)
+    expect(vueHead.result().status).toBe(200)
+
+    const vueBare = collectResponse()
+    await vue!.handler({ method: 'GET' }, vueBare.res)
+    expect(vueBare.result().status).toBe(200)
+
+    const method = collectResponse()
+    await vue!.handler({ url: '/vue/', method: 'POST' }, method.res)
+    expect(method.result().status).toBe(405)
+
+    const rootMethod = collectResponse()
+    await root!.handler({ url: '/', method: 'POST' }, rootMethod.res)
+    expect(rootMethod.result().status).toBe(405)
+
+    await ctx.fiber.dispose()
+  })
+
+  it('prints and opens the Vue URL when DSH_CLIENT_UI=vue', async () => {
+    vi.stubEnv('DSH_CLIENT_UI', 'vue')
+    stageDist()
+    const ctx = new Context()
+    ctx.provide('webServer', fakeHttpServer().server)
+    provideLoader(ctx)
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {})
+    const openBrowser = vi.fn(async () => {})
+    internals.openBrowser = openBrowser
+    apply(ctx, new Config({ openBrowser: true, printUrl: true, surfaceContext: false, trustedHosts: [] }))
+    await ctx.plugin({ apply: () => {} })
+    expect(log).toHaveBeenCalledWith('dsh web: http://127.0.0.1:4567/vue/')
+    expect(openBrowser).toHaveBeenCalledWith('http://127.0.0.1:4567/vue/')
+    await ctx.fiber.dispose()
+  })
+
+  it('leaves /vue unregistered when the Vue dist is missing', async () => {
+    stageDist()
+    internals.resolveVueDistIndex = () => undefined
+    const ctx = new Context()
+    const { server, routes } = fakeHttpServer()
+    ctx.provide('webServer', server)
+    provideLoader(ctx)
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+    apply(ctx, new Config({ openBrowser: false, printUrl: false, surfaceContext: false, trustedHosts: [] }))
+    await ctx.plugin({ apply: () => {} })
+    expect(routes.some(route => route.path === '/vue')).toBe(false)
+    expect(error).toHaveBeenCalledWith(
+      'web-app: Vue frontend dist not built; /vue/ is unavailable until pnpm run build:web-vue',
+    )
+    await ctx.fiber.dispose()
   })
 })

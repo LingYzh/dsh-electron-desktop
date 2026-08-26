@@ -28,6 +28,8 @@ Client npm 依赖区段描述安装和开发关系，但不能可靠描述 bundl
 
 `packages/client/web` 把 Cordis 保持为 matching peer 与开发依赖，并把 modules 和静态 UI 包作为开发期编译输入。`apps/web` 消费已构建 package export，不通过 alias 读取 workspace 源码。
 
+同一 `dsh web` 宿主还在 `/vue/` 上提供第二套编译壳（`apps/web-vue` 加 `packages/client/web-vue`）。[并行 Vue 前端 Note](2026-08-27-parallel-vue-vuetify-frontend.zh.md) 负责该拆分、Vue allowlist 以及 settings store 上收；本 Note 仍负责 React 壳的分层和共享模块基座。
+
 `staticLinked` 预设让 `lib/index.js` 中每个 bare specifier 保持 external import，并在旁边输出相对 CSS 资产。Vite 宿主负责解析和去重这些 import，并决定最终 chunk 边界。静态库不会把宿主打包策略复制进自身产物。
 
 ### 共享模块请求
@@ -84,3 +86,5 @@ Npm 依赖在 peer 与开发区段间移动时，bundle 内容保持稳定，因
 外壳消费已构建 `lib/` 产品，因此在相关 build 或 watcher 运行前，源码与浏览器产物可能漂移。仅源码 typecheck 通过不能证明实际服务的应用使用同一份代码。
 
 两个静态 UI 库仍是明确例外。把其中任一项转换为动态包时，必须在同一变更中把全部实体消费者迁移到 service 或 slot，并从静态 seed 删除对应身份。
+
+Vue 壳是第二套 staticLinked 内核，seed 表更小（仅 Cordis 与 `ui-slots`）。它不替换本 Note 的 React `PLATFORM_MODULES` 基座。

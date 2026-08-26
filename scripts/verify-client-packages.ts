@@ -522,7 +522,7 @@ function expectedSections(pkg: ClientPackage, staticInputs: ReadonlySet<string>)
     [CORDIS, { kind: 'peer-dev', origins: new Set(['client package baseline']) }],
   ])
   if (!pkg.dynamic) {
-    if (pkg.name === CLIENT_WEB) return expected
+    if (pkg.name === CLIENT_WEB || pkg.name === '@deepseek-ai/dsh-client-web-vue') return expected
     for (const [name, locations] of Object.entries(pkg.runtimeSourceUses)) {
       if (name === pkg.name || name === CORDIS || isInternalDsh(name)) continue
       expected.set(name, { kind: 'dependency', origins: new Set(locations) })
