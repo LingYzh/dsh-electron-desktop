@@ -1,67 +1,88 @@
-# DeepSeek Harness
+# DeepSeek Harness Desktop
 
 [English](README.md) | 中文
 
-DeepSeek Harness（`dsh`）是由 [DeepSeek AI](https://deepseek.com) 开发的开源 agent harness（智能体框架）。
+本仓库将 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness)（`dsh`）封装进 Electron，使 agent harness（智能体框架）作为桌面应用运行。harness 仍采用**一切皆插件**的架构，并由 [Cordis](https://github.com/cordiverse/cordis) 驱动，其设计参见论文 [_A Programming Paradigm for Spatiotemporal Composability_](https://github.com/cordiverse/paper)。
 
-它采用**一切皆插件**的架构，并由 [Cordis](https://github.com/cordiverse/cordis) 驱动，其设计参见论文 [_A Programming Paradigm for Spatiotemporal Composability_](https://github.com/cordiverse/paper)。
+Electron（`apps/desktop`）在进程内启动同一套 `dsh web` Host，并加载 GUI。`/` 仍是原版 React GUI。并行的 Vue 3 + Vuetify GUI 挂在 `/vue/`。在会话等页面改写成 `ui-vue-*` 包之前，Chat 与其余产品 UI 仍留在 React GUI。Vue 的默认路由是设置 → 模型。
 
-## 开发者预览
+本仓库沿用上游的预发布立场：磁盘格式与公开 API 均不作兼容承诺。
 
-DeepSeek Harness 目前处于 _开发者预览_ 阶段，正在快速迭代。**未来将出现破坏兼容性的变更。**
+## 前置条件
+
+- Node.js `^22.19.0 || >=24.0.0`
+- 通过 Corepack 使用的 pnpm `11.7.0`（`corepack enable`）
+- 可选：在仓库根目录 `.env` 中设置 `DEEPSEEK_API_KEY`，用于对接真实模型的会话
+
+<a id="run-from-source"></a>
+
+## 安装
+
+在本仓库中执行：
+
+```sh
+pnpm install
+pnpm run build
+```
+
+`pnpm run build` 会产出 Host 与 Client 库以及两套前端 dist。`dsh web` 与 Electron 直接使用这些产物，不会重新构建。
 
 <a id="run"></a>
 
 ## 运行
 
-### 通过 `npm` 运行
+### 运行桌面应用
 
-安装 `Node.js`，然后运行：
+React GUI（默认）：
 
 ```sh
-npx @deepseek-ai/dsh web
+pnpm --filter @deepseek-ai/dsh-desktop run dev
 ```
 
-该命令默认会在 `http://127.0.0.1:3080` 启动 Web UI，本机启动时还会用默认浏览器打开页面。通过 SSH 启动时只打印宿主机 URL，因为本地转发地址由 SSH 客户端或编辑器持有。传入 `--no-open` 可仅运行服务器而不打开浏览器。详见 [Web UI 指南](docs/user/guide/index.zh.md)。
-
-<a id="run-from-source"></a>
-
-### 从源码运行
-
-如需从仓库源码运行：
+Vue GUI：
 
 ```sh
-git clone https://github.com/deepseek-ai/deepseek-harness.git
-cd deepseek-harness
-pnpm install
-pnpm run build
+DSH_CLIENT_UI=vue pnpm --filter @deepseek-ai/dsh-desktop run dev
+```
+
+`DSH_CLIENT_UI=vue` 只改变 Electron 加载的 URL。它不会把 Vue dist 挪到 `/`。在 PowerShell 中，先设置 `$env:DSH_CLIENT_UI="vue"`，再执行同一条 `pnpm` 命令。
+
+### 在浏览器中运行（不经过 Electron）
+
+Host 与两套 GUI 都可以不经过 Electron 运行：
+
+```sh
 pnpm dsh web
 ```
 
-`pnpm run build` 会准备仓库产物。`pnpm dsh web` 会直接使用这些已构建产物，不会重新构建。
+默认地址：`http://127.0.0.1:3080`（React）。Vue 在 `http://127.0.0.1:3080/vue/`，或者：
 
-## 社区与支持
+```sh
+DSH_CLIENT_UI=vue pnpm dsh web
+```
 
-- 欢迎通过 [GitHub Discussions](https://github.com/deepseek-ai/deepseek-harness/discussions) 提交反馈或 bug 报告。
-- 为你的插件仓库添加 [`dsh-plugin`](https://github.com/topics/dsh-plugin) 话题，便于被发现。
-- 欢迎加入 DeepSeek Harness 企微群：扫码添加企微小助手并填写入群问卷，完成后小助手会邀请你入群。
+`/?ui=vue` 会重定向到 `/vue/`。传入 `--no-open` 可跳过默认浏览器交接。
 
-<table>
-  <thead>
-    <tr>
-      <th align="center">企微小助手</th>
-      <th align="center">入群问卷</th>
-      <th align="center">微信公众号</th>
-    </tr>
-  </thead>
-  <tbody>
-    <tr>
-      <td align="center"><img src="https://cdn.deepseek.com/harness/readme/community-wecom-assistant.png" alt="DeepSeek Harness 企微小助手二维码" width="180" height="180"></td>
-      <td align="center"><a href="https://trtgsjkv6r.feishu.cn/share/base/form/shrcnIt5twSVdLGD52KJBckGCgg"><img src="https://cdn.deepseek.com/harness/readme/community-wecom-survey.png" alt="DeepSeek Harness 入群问卷二维码" width="180" height="180"></a></td>
-      <td align="center"><img src="https://cdn.deepseek.com/harness/readme/community-wechat-official-account.png" alt="DeepSeek Harness 团队微信公众号二维码" width="180" height="180"></td>
-    </tr>
-  </tbody>
-</table>
+不要用 `vite` / `pnpm … run dev` 启动 `apps/web` 或 `apps/web-vue`。这两个入口会拒绝独立的 Vite 服务器，因为只有 `dsh web` 会注入 `window.__DSH_BOOT__`。
+
+## Vue 前端开发
+
+保持 `pnpm dsh web` 运行，然后在编辑时重建 Vue dist：
+
+```sh
+pnpm --filter @deepseek-ai/dsh-web-vue-frontend run watch
+```
+
+watch 重建完成后刷新 `http://127.0.0.1:3080/vue/`。这是 `vite build --watch`，不是 Vite HMR（热模块替换）。改完 `packages/client/ui-settings` 的 client 源码后，还须在重建 Vue dist 之前运行 `pnpm run build:lib:client`（或 `pnpm run dev:web`），然后刷新；Vue 外壳不挂载客户端插件的 HMR 接收器。
+
+Vue 页面文件：
+
+- Vite 入口：[`apps/web-vue`](apps/web-vue/README.zh.md)
+- 启动内核：[`packages/client/web-vue`](packages/client/web-vue/README.zh.md)
+- 应用外壳：[`packages/client/ui-vue-app`](packages/client/ui-vue-app/README.zh.md)（`App.vue`、会话占位页）
+- 设置页：[`packages/client/ui-vue-settings`](packages/client/ui-vue-settings/README.zh.md)（`ModelsPage.vue`、`PluginsPage.vue`）
+
+该拆分记录在[并行 Vue 前端 Agent Note](.agents/notes/implemented/architecture/2026-08-27-parallel-vue-vuetify-frontend.zh.md)。
 
 ## 参与贡献
 

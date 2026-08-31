@@ -40,6 +40,7 @@ import {
   DeepSeekAdapter,
 } from './adapter.ts'
 import type { DeepSeekCatalogModel, DeepSeekConnectionOptions } from './adapter.ts'
+import { discoverBuiltinModels, discoverEndpointModels } from './discovery.ts'
 
 export {
   DEFAULT_CONTEXT_WINDOW,
@@ -194,8 +195,23 @@ export type ResolvedDeepSeekOptions = DeepSeekConnectionOptions
 
 /** Resolve, validate, and detach the advisory model catalog. */
 function resolveModels(models: readonly DeepSeekCatalogModel[] | undefined): DeepSeekCatalogModel[] {
+  const defaults = new Map(DEFAULT_MODELS.map(model => [model.id, model]))
   const seen = new Set<string>()
-  return (models ?? DEFAULT_MODELS).map((model) => {
+  return (models ?? DEFAULT_MODELS).map((rawModel) => {
+    if (rawModel.inputModalities !== undefined && rawModel.inputModalities.length === 0) {
+      throw new Error(`llm-deepseek: catalog model "${rawModel.id}" inputModalities must not be empty`)
+    }
+    // A user who selects a shipped model into an explicit directory should not
+    // silently discard its known image capability merely because the picker
+    // only needs to write its identity and optional capacities.
+    const model = {
+      ...defaults.get(rawModel.id),
+      ...rawModel,
+      inputModalities: defaults.get(rawModel.id)?.inputModalities ?? rawModel.inputModalities,
+      imagePixelBudget: rawModel.imagePixelBudget ?? defaults.get(rawModel.id)?.imagePixelBudget,
+      imageMaxBytes: rawModel.imageMaxBytes ?? defaults.get(rawModel.id)?.imageMaxBytes,
+      imageDetail: rawModel.imageDetail ?? defaults.get(rawModel.id)?.imageDetail,
+    }
     if (model.id.length === 0) throw new Error('llm-deepseek: catalog model ids must be non-empty')
     if (model.name !== undefined && model.name.length === 0) {
       throw new Error(`llm-deepseek: catalog model "${model.id}" has an empty name`)
@@ -440,8 +456,12 @@ export function apply(ctx: Context, config: Config): void {
     resolveAttachments: () => ctx.get('attachments'),
   })
   ctx.llm.registerConfigurableProviders([
-    { provider: PROVIDER, displayName: 'DeepSeek', settingsNs: NS, settingsPath: [] },
+    { provider: PROVIDER, displayName: 'DeepSeek', settingsNs: NS, settingsPath: [], declared: false },
   ])
+  ctx.llm.registerModelDiscovery(NS, {
+    builtin: () => discoverBuiltinModels(DEFAULT_MODELS),
+    endpoint: request => discoverEndpointModels(request, async () => await resolveApiKey(options())),
+  })
   // Route effects bind to this apply fiber via the stable `ctx` reference,
   // even when a swap runs inside the scoped settings callback below.
   const registration = ctx.llm.registerAdapter([PROVIDER], adapter)

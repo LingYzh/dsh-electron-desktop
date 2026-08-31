@@ -1,0 +1,28 @@
+- heading "Agent presets" [level=1]
+- paragraph: A preset is the plugin composition one session's agent runs — its tools, prompt, and capabilities. Duplicate an existing one and make it yours, or let the agent draft one for you in Creator mode.
+- heading "Built-in" [level=2]
+- text: Standard mode Built-in Full coding agent with file editing, shell, file and web search, skills, planning, goals, subagents, and workflows.
+- code: standard
+- button "View"
+- button "Duplicate"
+- text: PTC mode Built-in All Standard mode capabilities, with tools exposed through the Code Mode SDK so the model can combine multi-step operations in one TypeScript program.
+- code: code
+- button "View"
+- button "Duplicate"
+- text: Minimal mode Built-in Two-tool coding agent with persistent bash and str_replace_editor.
+- code: minimal
+- button "View"
+- button "Duplicate"
+- text: Creator mode Built-in Built for creating custom agent presets, with all Standard mode capabilities plus runtime inspection, plugin experiments, and preset-authoring guidance.
+- code: cordis
+- button "View"
+- button "Duplicate"
+- heading "Custom" [level=2]
+- text: mine Custom No description.
+- code: mine
+- button "View"
+- button "Open folder"
+- button "Duplicate"
+- button "Delete"
+- text: Opened in the file manager (its window may be behind this one).
+- button "Draft a custom preset with Creator mode"

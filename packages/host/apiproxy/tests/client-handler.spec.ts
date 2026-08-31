@@ -734,6 +734,8 @@ describe('config unary surface', () => {
       settingsNs: 'llm-pi-ai',
       settingsPath: ['providers', 'openai'],
       active: false,
+      supportsBuiltinModelCatalog: false,
+      supportsEndpointModelDiscovery: true,
     }
     const group = { id: 'deepseek-official', name: 'DeepSeek', models: [{ id: 'deepseek-v4-flash', name: 'Flash' }] }
     const api = scriptedApi({
@@ -780,6 +782,7 @@ describe('config unary surface', () => {
     expect(models.result).toEqual({ ok: true, value: { groups: [group], failures: [] } })
     const discovered = await c.llm.discoverModels({
       settingsNs: 'llm-pi-ai',
+      source: 'endpoint',
       baseURL: 'https://gateway.acme.example/v1',
       api: 'openai-completions',
       apiKey: 'probe-key',
@@ -799,6 +802,7 @@ describe('config unary surface', () => {
     // one interrogation and stores none of it.
     expect(seen[10]?.payload).toEqual({
       settingsNs: 'llm-pi-ai',
+      source: 'endpoint',
       baseURL: 'https://gateway.acme.example/v1',
       api: 'openai-completions',
       apiKey: 'probe-key',

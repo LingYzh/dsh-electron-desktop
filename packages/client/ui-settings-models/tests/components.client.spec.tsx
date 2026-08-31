@@ -308,7 +308,10 @@ describe('ModelsSection', () => {
   })
 
   it('decides setup need from the joined credential state and the first-run posture', () => {
-    const entry = { provider: 'p', displayName: 'p', settingsNs: 'llm-deepseek', settingsPath: [], active: true }
+    const entry = {
+      provider: 'p', displayName: 'p', settingsNs: 'llm-deepseek', settingsPath: [], active: true,
+      supportsBuiltinModelCatalog: false, supportsEndpointModelDiscovery: false,
+    }
     const row = (credential: ProviderRow['credential']): ProviderRow => ({
       entry,
       configured: true,

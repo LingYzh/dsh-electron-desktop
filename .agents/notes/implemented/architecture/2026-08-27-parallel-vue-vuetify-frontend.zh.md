@@ -61,7 +61,7 @@ Vue SPA 的默认路由是 `/settings/models`。Plugins 是兄弟路由。Chat �
 
 ## Consequences
 
-`/` 仍是 React GUI。`/vue/` 是第二套 SPA。`DSH_CLIENT_UI=vue` 只改变 CLI 打印或 Electron 加载的 URL。
+`/` 仍是 React GUI。`/vue/` 是第二套 SPA。`DSH_CLIENT_UI=vue` 只改变 CLI 打印或 Electron 加载的 URL。根目录 [AGENTS.md](../../../AGENTS.md) 写出这条站立规则（禁止把 Vue 混进 slot、禁止独立 Vite serve）。
 
 在新的 `ui-vue-*` 静态包出现之前，Chat、composer 以及其余产品 UI 仍是 React。只有提供非 React service 的包才允许扩进 allowlist。
 
@@ -74,4 +74,4 @@ Vue 设置测试 stub 掉 Vuetify。jsdom 不得导入 `createVueVuetify`（其 
 - 改完 `ui-settings` 的 client 源码后重建 `lib/client.js`，再跑 `pnpm run build:web-vue` 生成 `/vue/` 资源。
 - Vue 页面导入 `onboarding-readiness.ts` 与 `api-key.ts`，不要导入 `models-store.ts`。
 - 设置页 tab 导航继续用 `v-model` 加 `router.push`。
-- 可选文档跟进：在 `ui-settings` README 对中写 `modelsSettings`，并在 `docs/development.md` 写 `build:web-vue`。
+- 可选文档跟进：在 `ui-settings` README 对中写 `modelsSettings`。

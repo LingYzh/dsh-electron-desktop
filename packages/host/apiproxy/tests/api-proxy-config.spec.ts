@@ -220,7 +220,7 @@ async function harness(options?: {
   // onboarding allowlists are the proxy's complete settings surface.
   if (options?.configurableProviders !== false) {
     ctx.llm.registerConfigurableProviders([
-      { provider: 'deepseek-official', displayName: 'DeepSeek', settingsNs: 'llm-deepseek', settingsPath: [] },
+      { provider: 'deepseek-official', displayName: 'DeepSeek', settingsNs: 'llm-deepseek', settingsPath: [], declared: false },
     ])
   }
   // Host-stream opener reads the committed-workspace baseline; the stub
@@ -263,7 +263,7 @@ function forwardedSettings(ns: string): HostFrame {
     type: 'host/remote-event',
     event: 'settings/document-updated',
     // The revision is the Host's own counter, so the matcher is the assertion.
-    args: [ns, expect.any(Number)], // oxlint-disable-line typescript/no-unsafe-assignment
+    args: [ns, expect.any(Number)],
   }
 }
 
@@ -654,22 +654,31 @@ describe('llm domain', () => {
   it('merges the configurable directory with live routes and appends undeclared ones', async () => {
     const ctx = await harness({ configurableProviders: false })
     ctx.llm.registerConfigurableProviders([
-      { provider: 'deepseek-official', displayName: 'DeepSeek', settingsNs: 'llm-deepseek', settingsPath: [] },
+      { provider: 'deepseek-official', displayName: 'DeepSeek', settingsNs: 'llm-deepseek', settingsPath: [], declared: false },
       { provider: 'openai', displayName: 'openai', settingsNs: 'llm-pi-ai', settingsPath: ['providers', 'openai'] },
     ])
     ctx.llm.registerAdapter(['deepseek-official'], new CatalogAdapter('DeepSeek', ['deepseek-v4-flash']))
     ctx.llm.registerAdapter(['undeclared'], new CatalogAdapter('Undeclared', ['u-1']))
     // Only one namespace can answer an interrogation, so the flag follows the
     // entry's namespace rather than being assumed for every row.
-    ctx.llm.registerModelDiscovery('llm-pi-ai', () => Promise.resolve([]))
+    ctx.llm.registerModelDiscovery('llm-pi-ai', { builtin: () => Promise.resolve([]), endpoint: () => Promise.resolve([]) })
     const api = createApiProxy(ctx, DEFAULTS)
     const value = expectOk(await api.llm.providers(request({})))
     expect(value.providers).toEqual([
-      { provider: 'deepseek-official', displayName: 'DeepSeek', settingsNs: 'llm-deepseek', settingsPath: [], active: true },
-      { provider: 'openai', displayName: 'openai', settingsNs: 'llm-pi-ai', settingsPath: ['providers', 'openai'], active: false },
+      {
+        provider: 'deepseek-official', displayName: 'DeepSeek', settingsNs: 'llm-deepseek', settingsPath: [], active: true,
+        supportsBuiltinModelCatalog: false, supportsEndpointModelDiscovery: false, declared: false,
+      },
+      {
+        provider: 'openai', displayName: 'openai', settingsNs: 'llm-pi-ai', settingsPath: ['providers', 'openai'], active: false,
+        supportsBuiltinModelCatalog: false, supportsEndpointModelDiscovery: true,
+      },
       // An undeclared live route has no settings address, so nothing can be
       // interrogated on its behalf either.
-      { provider: 'undeclared', displayName: 'Undeclared', settingsNs: '', settingsPath: [], active: true },
+      {
+        provider: 'undeclared', displayName: 'Undeclared', settingsNs: '', settingsPath: [], active: true,
+        supportsBuiltinModelCatalog: false, supportsEndpointModelDiscovery: false,
+      },
     ])
   })
 
@@ -709,17 +718,18 @@ describe('llm.discoverModels', () => {
   it('carries a draft to its namespace and returns candidates without storing anything', async () => {
     const ctx = await harness()
     const seen: unknown[] = []
-    ctx.llm.registerModelDiscovery('llm-pi-ai', (probe) => {
-      seen.push({ baseURL: probe.baseURL, api: probe.api, apiKey: probe.apiKey })
+    ctx.llm.registerModelDiscovery('llm-pi-ai', { endpoint: (probe) => {
+      seen.push({ source: probe.source, baseURL: probe.baseURL, api: probe.api, apiKey: probe.apiKey })
       return Promise.resolve([
         { id: 'acme-large', name: 'Acme Large', contextWindow: 65_536, maxTokens: 4096 },
         { id: 'acme-small' },
       ])
-    })
+    } })
     const api = createApiProxy(ctx, DEFAULTS)
 
     const value = expectOk(await api.llm.discoverModels(request({
       settingsNs: 'llm-pi-ai',
+      source: 'endpoint',
       baseURL: 'https://gateway.acme.example/v1',
       api: 'openai-completions',
       apiKey: 'probe-key',
@@ -730,6 +740,7 @@ describe('llm.discoverModels', () => {
       { id: 'acme-small' },
     ])
     expect(seen).toEqual([{
+      source: 'endpoint',
       baseURL: 'https://gateway.acme.example/v1',
       api: 'openai-completions',
       apiKey: 'probe-key',
@@ -743,49 +754,52 @@ describe('llm.discoverModels', () => {
   it('carries the route being edited so an adapter can answer from its own registry', async () => {
     const ctx = await harness()
     let probe: unknown
-    ctx.llm.registerModelDiscovery('llm-pi-ai', (request_) => {
+    ctx.llm.registerModelDiscovery('llm-pi-ai', { builtin: (request_) => {
       probe = request_
       return Promise.resolve([{ id: 'from-registry', contextWindow: 65_536, maxTokens: 4096 }])
-    })
+    } })
     const api = createApiProxy(ctx, DEFAULTS)
 
     const value = expectOk(await api.llm.discoverModels(request({
       settingsNs: 'llm-pi-ai',
+      source: 'builtin',
       provider: 'deepseek',
     })))
 
     // No endpoint at all: a route the adapter already describes needs none.
-    expect(probe).toEqual({ provider: 'deepseek' })
+    expect(probe).toEqual({ source: 'builtin', provider: 'deepseek' })
     expect(value.models).toEqual([{ id: 'from-registry', contextWindow: 65_536, maxTokens: 4096 }])
   })
 
   it('omits a credential and protocol the draft does not name', async () => {
     const ctx = await harness()
     let probe: unknown
-    ctx.llm.registerModelDiscovery('llm-pi-ai', (request_) => {
+    ctx.llm.registerModelDiscovery('llm-pi-ai', { endpoint: (request_) => {
       probe = request_
       return Promise.resolve([])
-    })
+    } })
     const api = createApiProxy(ctx, DEFAULTS)
 
     expectOk(await api.llm.discoverModels(request({
       settingsNs: 'llm-pi-ai',
+      source: 'endpoint',
       baseURL: 'https://gateway.acme.example/v1',
     })))
 
     // Absent fields stay absent rather than crossing as explicit undefined:
     // the adapter distinguishes "no protocol named" from "protocol undefined".
-    expect(probe).toEqual({ baseURL: 'https://gateway.acme.example/v1' })
+    expect(probe).toEqual({ source: 'endpoint', baseURL: 'https://gateway.acme.example/v1' })
   })
 
   it('reports a failed interrogation as the form\'s next move, naming no credential', async () => {
     const ctx = await harness()
-    ctx.llm.registerModelDiscovery('llm-pi-ai', () =>
-      Promise.reject(new Error('https://gateway.acme.example/v1/models answered 401; check the API key')))
+    ctx.llm.registerModelDiscovery('llm-pi-ai', { endpoint: () =>
+      Promise.reject(new Error('https://gateway.acme.example/v1/models answered 401; check the API key')) })
     const api = createApiProxy(ctx, DEFAULTS)
 
     const error = expectErr(await api.llm.discoverModels(request({
       settingsNs: 'llm-pi-ai',
+      source: 'endpoint',
       baseURL: 'https://gateway.acme.example/v1',
       apiKey: 'wrong',
     })))
@@ -802,6 +816,7 @@ describe('llm.discoverModels', () => {
 
     const error = expectErr(await api.llm.discoverModels(request({
       settingsNs: 'llm-deepseek',
+      source: 'endpoint',
       baseURL: 'https://api.deepseek.com',
     })))
 

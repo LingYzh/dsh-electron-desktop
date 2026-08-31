@@ -5,9 +5,12 @@
  * The default intent prefers the default browser for documents it renders when
  * the platform can name one, then falls back to the default application. WSL
  * translates every path for the Windows desktop instead of assuming a Linux
- * GUI. The text-editor intent never consults the browser.
+ * GUI. The text-editor intent never consults the browser. Windows directories
+ * open through explorer.exe itself rather than the shell open verb, which can
+ * toggle an already-open folder window closed instead of raising it.
  */
 
+import { stat } from 'node:fs/promises'
 import { release as osRelease } from 'node:os'
 import { extname } from 'node:path'
 import { runNativeCommand, type NativeCommandRunner } from '@deepseek-ai/dsh-native-command'
@@ -23,6 +26,11 @@ export interface PathOpenerInternals {
   /** Environment used for WSL markers and the desktop Linux browser convention. */
   env?: NodeJS.ProcessEnv
   run?: PathOpenerRunner
+  /**
+   * Directory probe for the Windows reveal split; defaults to a real stat
+   * whose failure reads as "not a directory".
+   */
+  isDirectory?: (path: string) => Promise<boolean>
 }
 
 /** Documents a browser renders, as opposed to ones an editor merely edits. */
@@ -97,8 +105,44 @@ function isWsl(internals: PathOpenerInternals): boolean {
   return (internals.osRelease ?? osRelease()).toLowerCase().includes('microsoft')
 }
 
-/** Open one Windows-resolvable path through its registered desktop application. */
-async function openWindowsPath(path: string, signal: AbortSignal, run: PathOpenerRunner): Promise<void> {
+/**
+ * Stat-backed default directory probe. A stat failure means the path cannot
+ * be classified, which reads as "not a directory" so it keeps its
+ * association-based handling instead of being refused outright.
+ */
+async function statIsDirectory(path: string): Promise<boolean> {
+  try {
+    return (await stat(path)).isDirectory()
+  } catch {
+    return false
+  }
+}
+
+/**
+ * Open one Windows-resolvable path: directories through explorer.exe itself,
+ * everything else through the shell open verb.
+ *
+ * Invoke-Item applies the shell OPEN verb, which for a folder means "activate
+ * the view" — re-invoking it on a folder that already has a window can toggle
+ * that window closed, and the same call may do nothing at all while another
+ * folder owns the foreground. explorer.exe is the file manager's own reveal
+ * command: it raises the existing window or opens a new one and never closes
+ * either. It reports success with exit code 1, so that code is swallowed while
+ * every other failure (spawn errors, aborts, real exit codes) still propagates.
+ */
+async function openWindowsPath(
+  path: string, signal: AbortSignal, run: PathOpenerRunner,
+  internals: PathOpenerInternals = {},
+): Promise<void> {
+  const isDirectory = internals.isDirectory ?? statIsDirectory
+  if (await isDirectory(path)) {
+    try {
+      await run('explorer.exe', [path], signal)
+    } catch (error) {
+      if ((error as { code?: unknown }).code !== 1) throw error
+    }
+    return
+  }
   await run('powershell.exe', [
     '-NoProfile',
     '-Command',
@@ -107,12 +151,15 @@ async function openWindowsPath(path: string, signal: AbortSignal, run: PathOpene
 }
 
 /** Translate a WSL path before handing it to the Windows desktop. */
-async function openWslPath(path: string, signal: AbortSignal, run: PathOpenerRunner): Promise<void> {
+async function openWslPath(
+  path: string, signal: AbortSignal, run: PathOpenerRunner,
+  internals: PathOpenerInternals = {},
+): Promise<void> {
   const translated = await run('wslpath', ['-w', path], signal)
   signal.throwIfAborted()
   const windowsPath = translated.stdout.replace(/[\r\n]+$/, '')
   if (windowsPath === '') throw new Error('wslpath returned no Windows path')
-  await openWindowsPath(windowsPath, signal, run)
+  await openWindowsPath(windowsPath, signal, run, internals)
 }
 
 /** Dispatch one shell-free platform command for the requested open intent. */
@@ -136,13 +183,13 @@ async function openNativePathWithIntent(
   }
 
   if (platform === 'win32') {
-    await openWindowsPath(path, signal, run)
+    await openWindowsPath(path, signal, run, internals)
     return
   }
 
   if (platform === 'linux') {
     if (wsl) {
-      await openWslPath(path, signal, run)
+      await openWslPath(path, signal, run, internals)
       return
     }
     await run('xdg-open', [path], signal)

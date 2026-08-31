@@ -1,0 +1,6 @@
+# Bilingual-pair consistency record (docs/i18n/README.md): the git blob hash of each
+# side as of the last confirmed-consistent state. Both languages carry equal authority;
+# after editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write .agents/notes/implemented/process/2026-08-31-deferred-documentation-finalization.md
+2026-08-31-deferred-documentation-finalization.md: 1f6310e970d87fbeae1577e3d187c1af245d49d3
+2026-08-31-deferred-documentation-finalization.zh.md: a1db882b60a5ce0b80f2e60ab58ef15be5bc2410

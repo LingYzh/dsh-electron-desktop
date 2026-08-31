@@ -61,7 +61,7 @@ The Vue SPA default route is `/settings/models`. Plugins is a sibling route. Cha
 
 ## Consequences
 
-`/` stays the React GUI. `/vue/` is a second SPA. `DSH_CLIENT_UI=vue` only changes the URL the CLI prints or Electron loads.
+`/` stays the React GUI. `/vue/` is a second SPA. `DSH_CLIENT_UI=vue` only changes the URL the CLI prints or Electron loads. Root [AGENTS.md](../../../AGENTS.md) states that standing order (no Vue-in-slot mixing, no standalone Vite serve).
 
 Chat, composer, and the rest of the product UI remain React until new `ui-vue-*` static packages exist. Expanding the allowlist is allowed only for packages that provide non-React services.
 
@@ -74,4 +74,4 @@ Vue settings tests stub Vuetify. jsdom must not import `createVueVuetify` (its C
 - Rebuild `ui-settings` `lib/client.js` after its client source changes, then `pnpm run build:web-vue` for `/vue/` assets.
 - Import `onboarding-readiness.ts` and `api-key.ts` from Vue pages, not `models-store.ts`.
 - Keep settings tab navigation on `v-model` plus `router.push`.
-- Optional docs follow-up: `modelsSettings` on the `ui-settings` README pair, and `build:web-vue` in `docs/development.md`.
+- Optional docs follow-up: `modelsSettings` on the `ui-settings` README pair.

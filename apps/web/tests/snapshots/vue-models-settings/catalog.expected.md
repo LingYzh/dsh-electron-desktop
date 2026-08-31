@@ -1,0 +1,7 @@
+- text: Sources
+- button "Get endpoint models"
+- button "Restore default models" [disabled]
+- text: Catalog
+- button "Add model"
+- button "Add models in bulk"
+- paragraph: 2 endpoint candidates are cached; none were added to the catalog.

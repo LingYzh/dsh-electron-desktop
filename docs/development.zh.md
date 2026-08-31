@@ -130,6 +130,10 @@ keyless [CI 工作流](../.github/workflows/ci.yml) 将独立门禁分组到若�
 
 根目录的[贡献者说明](../AGENTS.md#commands)概述常用命令，[`package.json`](../package.json) 与 [scripts/run-gates.ts](../scripts/run-gates.ts) 则负责当前脚本和门禁清单。请选择覆盖变更表面的最小检查集。文档变更使用 `pnpm run doc-sync`；包公开行为变更还需更新所属 README 或 JSDoc，而基于构建产物的检查需要先运行 `pnpm run build`。
 
+### 文档最终化
+
+代码处于持续调试（包括中间本地提交）时，文档可以保持不变，让代码和测试反复迭代。完整改动准备推送供评审前，集中更新所属 README/JSDoc、Agent Note、双语对侧，并从其源重新生成派生文档；随后重新记录每个 `.i18n.yaml` 配对并运行相关聚焦检查，再运行 `pnpm run doc-sync`。放弃或回滚的迭代无需更新文档。[延后文档最终化 Agent Note](../.agents/notes/implemented/process/2026-08-31-deferred-documentation-finalization.zh.md)记录这套流程；CI 仍运行完整门禁。
+
 ### 演示
 
 从源码 checkout 运行这些演示前，请单独执行仓库构建：

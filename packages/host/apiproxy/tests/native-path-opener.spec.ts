@@ -14,7 +14,7 @@ const { execFileMock } = vi.hoisted(() => ({ execFileMock: vi.fn<ExecFileMock>()
 
 vi.mock('node:child_process', () => ({ execFile: execFileMock }))
 
-import { release as osRelease } from 'node:os'
+import { release as osRelease, tmpdir } from 'node:os'
 import { describe, expect, it, vi } from 'vitest'
 import { canOpenNativePath, openNativePath, openNativeTextFile, type PathOpenerRunner } from '../src/native-path-opener.ts'
 
@@ -52,6 +52,9 @@ describe('native path opener', () => {
       : { stdout: '', stderr: '' })
     await openNativeTextFile('/home/test user/settings.yaml', requestSignal, {
       platform: 'linux', osRelease, env, run,
+      // The translated UNC is a file in this scenario; pin the probe so the
+      // test never stats a real WSL filesystem.
+      isDirectory: async () => false,
     })
     expect(run.mock.calls).toEqual([
       ['wslpath', ['-w', '/home/test user/settings.yaml'], requestSignal],
@@ -95,6 +98,32 @@ describe('native path opener', () => {
       ['-NoProfile', '-Command', "Invoke-Item -LiteralPath 'C:\\work\\o''reilly.txt'"],
       expect.any(AbortSignal),
     )
+  })
+
+  it('reveals Windows directories through explorer.exe, whose success exit code is 1', async () => {
+    // explorer.exe reports a successful reveal with exit code 1, so the opener
+    // must swallow exactly that code rather than surface every folder open as
+    // a failure.
+    const successCode = Object.assign(new Error('exit 1'), { code: 1 })
+    const run = vi.fn<PathOpenerRunner>(async () => { throw successCode })
+    await openNativePath('C:\\work\\preset', signal(), {
+      platform: 'win32', run, isDirectory: async () => true,
+    })
+    expect(run).toHaveBeenCalledWith('explorer.exe', ['C:\\work\\preset'], expect.any(AbortSignal))
+  })
+
+  it('propagates a genuine explorer.exe failure instead of treating it as success', async () => {
+    const failure = Object.assign(new Error('spawn failed'), { code: 'ENOENT' })
+    const run = vi.fn<PathOpenerRunner>(async () => { throw failure })
+    await expect(openNativePath('C:\\work\\preset', signal(), {
+      platform: 'win32', run, isDirectory: async () => true,
+    })).rejects.toMatchObject({ message: 'spawn failed', code: 'ENOENT' })
+  })
+
+  it('probes the real filesystem for the directory split when no probe is injected', async () => {
+    const run = vi.fn<PathOpenerRunner>(async () => ({ stdout: '', stderr: '' }))
+    await openNativePath(tmpdir(), signal(), { platform: 'win32', run })
+    expect(run).toHaveBeenCalledWith('explorer.exe', [tmpdir()], expect.any(AbortSignal))
   })
 
   it('uses the Windows desktop association for text documents', async () => {
@@ -268,6 +297,9 @@ describe('browser-renderable documents', () => {
       platform: 'linux',
       osRelease: '5.15.153.1-microsoft-standard-WSL2',
       env: { BROWSER: 'firefox' },
+      // Pin the probe: the translated UNC is a file here, and the test must
+      // never stat a real WSL filesystem.
+      isDirectory: async () => false,
       run: async (command, args) => {
         calls.push([command, ...args])
         return {

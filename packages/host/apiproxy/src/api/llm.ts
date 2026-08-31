@@ -23,6 +23,10 @@ export interface ConfigurableProviderView {
   settingsPath: string[]
   /** Whether the route is currently registered (its models are requestable). */
   active: boolean
+  /** Whether this route has an adapter-owned local model catalog. */
+  supportsBuiltinModelCatalog: boolean
+  /** Whether this route's adapter family can interrogate an endpoint model listing. */
+  supportsEndpointModelDiscovery: boolean
   /**
    * Whether the owning adapter knows this route only because configuration
    * declared it. Absent when the adapter draws no such distinction, so a
@@ -50,14 +54,12 @@ export interface LlmApi {
 
   /**
    * Interrogate a provider endpoint the configuration surface is still
-   * drafting, and return the models it advertises for the user to adopt.
+   * drafting, and return models from its selected source for the user to adopt.
    *
    * The payload is the draft, not a stored route: `settingsNs` selects the
    * adapter family that answers, and the rest comes from the form. `provider`
-   * names the route being edited when there is one — an adapter that already
-   * describes that route answers from its own registry, with better metadata
-   * and no network call, and needs no endpoint. A route it does not describe is
-   * asked over the wire, which is what `baseURL`, `api`, and `apiKey` are for.
+   * names the route being edited when there is one. `source: 'builtin'` reads
+   * that adapter's local catalog; `source: 'endpoint'` asks the drafted URL.
    *
    * Nothing is written — the reply is candidates, and only a later
    * `settings.mutate` decides what a route serves. `apiKey` is accepted here
@@ -67,6 +69,7 @@ export interface LlmApi {
   discoverModels(
     request: RpcRequest<{
       settingsNs: string
+      source: 'builtin' | 'endpoint'
       provider?: string
       baseURL?: string
       api?: string

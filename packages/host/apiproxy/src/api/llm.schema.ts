@@ -16,6 +16,8 @@ export const configurableProviderViewSchema = z.object({
   settingsNs: z.string(),
   settingsPath: z.array(z.string()),
   active: z.boolean(),
+  supportsBuiltinModelCatalog: z.boolean(),
+  supportsEndpointModelDiscovery: z.boolean(),
   declared: z.boolean().optional(),
 }) satisfies z.ZodType<Wire<ConfigurableProviderView>>
 
@@ -47,6 +49,7 @@ export const discoveredModelViewSchema = z.object({
 /** llm.discoverModels request payload. */
 export const llmDiscoverModelsRequestSchema = z.object({
   settingsNs: z.string().min(1),
+  source: z.enum(['builtin', 'endpoint']),
   provider: z.string().min(1).optional(),
   baseURL: z.string().min(1).optional(),
   api: z.string().min(1).optional(),

@@ -3277,6 +3277,9 @@ export function createApiProxy(ctx: Context, defaults: ApiProxyDefaults): ApiPro
           settingsNs: entry.settingsNs,
           settingsPath: [...entry.settingsPath],
           active: active.has(entry.provider),
+          supportsBuiltinModelCatalog: entry.declared === false
+            && ctx.llm.hasModelDiscovery(entry.settingsNs, 'builtin'),
+          supportsEndpointModelDiscovery: ctx.llm.hasModelDiscovery(entry.settingsNs, 'endpoint'),
           ...entry.declared === undefined ? {} : { declared: entry.declared },
         }))
         // Routes registered without a directory declaration still appear —
@@ -3290,6 +3293,8 @@ export function createApiProxy(ctx: Context, defaults: ApiProxyDefaults): ApiPro
             settingsNs: '',
             settingsPath: [],
             active: true,
+            supportsBuiltinModelCatalog: false,
+            supportsEndpointModelDiscovery: false,
           })
         }
         return Promise.resolve(ok(request, { providers: views }))
@@ -3300,9 +3305,10 @@ export function createApiProxy(ctx: Context, defaults: ApiProxyDefaults): ApiPro
       },
 
       async discoverModels(request, signal) {
-        const { settingsNs, provider, baseURL, api, apiKey } = request.payload
+        const { settingsNs, source, provider, baseURL, api, apiKey } = request.payload
         try {
           const models = await ctx.llm.discoverModels(settingsNs, {
+            source,
             ...provider === undefined ? {} : { provider },
             ...baseURL === undefined ? {} : { baseURL },
             ...api === undefined ? {} : { api },

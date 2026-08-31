@@ -126,6 +126,10 @@ The keyless [CI workflow](../.github/workflows/ci.yml) groups independent gates 
 
 The root [contributor instructions](../AGENTS.md#commands) summarize common commands, while [`package.json`](../package.json) and [scripts/run-gates.ts](../scripts/run-gates.ts) own the current script and gate inventories. Select the smallest checks that cover the changed surface. Documentation changes use `pnpm run doc-sync`; package-public behavior changes also update the owning README or JSDoc, and built-artifact checks require `pnpm run build` first.
 
+### Documentation finalization
+
+During active debugging, including intermediate local commits, documentation may remain unchanged while code and tests iterate. When a completed change is ready to be pushed for review, update its owning README/JSDoc, Agent Note, bilingual counterpart, and regenerate any derived documentation from its source; then re-record each `.i18n.yaml` pair and run the relevant focused checks followed by `pnpm run doc-sync`. An abandoned or reverted iteration needs no documentation update. The [deferred documentation finalization Agent Note](../.agents/notes/implemented/process/2026-08-31-deferred-documentation-finalization.md) records this workflow; CI still runs the complete gate.
+
 ### Demos
 
 Run the repository build separately before using these source-checkout demos:

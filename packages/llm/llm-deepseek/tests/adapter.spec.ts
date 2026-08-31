@@ -20,6 +20,7 @@ import { SessionId } from '@deepseek-ai/dsh-session'
 import * as LlmDeepSeek from '@deepseek-ai/dsh-llm-deepseek'
 import { DeepSeekAdapter, resolveAdapterOptions } from '@deepseek-ai/dsh-llm-deepseek'
 import { httpErrorCode, resolveRequestImagePolicy } from '../src/adapter.ts'
+import { discoverEndpointModels } from '../src/discovery.ts'
 import { assemble } from './assemble.ts'
 import { closeMockServers, mockServer, textEvents } from './mock-server.ts'
 import type { Behavior } from './mock-server.ts'
@@ -34,6 +35,7 @@ beforeEach(() => {
 
 afterEach(async () => {
   await closeMockServers()
+  vi.unstubAllGlobals()
   vi.unstubAllEnvs()
   vi.useRealTimers()
   rmSync(testHome, { recursive: true, force: true })
@@ -1478,6 +1480,7 @@ describe('plugin registration and config', () => {
       displayName: 'DeepSeek',
       settingsNs: 'llm-deepseek',
       settingsPath: [],
+      declared: false,
     }])
     await fiber.dispose()
     expect(ctx.llm.listProviders()).toEqual([])
@@ -1539,6 +1542,68 @@ describe('plugin registration and config', () => {
         context: { contextWindow: 1_000_000 },
         defaultMaxTokens: 256_000,
       })
+  })
+
+  it('separates the shipped catalog from the configured endpoint listing', async () => {
+    const ctx = new Context()
+    await ctx.plugin(LlmRuntime)
+    await ctx.plugin(LlmDeepSeek, { baseURL: 'https://api.deepseek.example/v1' })
+    const builtin = await ctx.llm.discoverModels('llm-deepseek', {
+      source: 'builtin',
+      provider: 'deepseek-official',
+    })
+    const requests: Array<{ url: string; headers: Headers }> = []
+    vi.stubGlobal('fetch', async (url: string | URL, init?: RequestInit) => {
+      requests.push({ url: String(url), headers: new Headers(init?.headers) })
+      return new Response(JSON.stringify({
+        data: [{ id: 'deepseek-chat', name: 'DeepSeek Chat', context_length: 64_000, max_tokens: 8_000 }],
+      }), { status: 200 })
+    })
+
+    const endpoint = await ctx.llm.discoverModels('llm-deepseek', {
+      source: 'endpoint',
+      provider: 'deepseek-official',
+      baseURL: 'https://gateway.example/openai/v1',
+      apiKey: 'typed-key',
+    })
+
+    expect(builtin.map(model => model.id)).toContain('deepseek-v4-flash-vision-exp')
+    expect(endpoint).toEqual([{
+      id: 'deepseek-chat', name: 'DeepSeek Chat', contextWindow: 64_000, maxTokens: 8_000,
+    }])
+    expect(requests).toHaveLength(1)
+    expect(requests[0]).toMatchObject({ url: 'https://gateway.example/openai/v1/models' })
+    expect(requests[0]?.headers.get('authorization')).toBe('Bearer typed-key')
+  })
+
+  it('uses the typed discovery key before the stored credential, and otherwise uses the stored credential', async () => {
+    const keys: string[] = []
+    vi.stubGlobal('fetch', async (_url: string | URL, init?: RequestInit) => {
+      keys.push(new Headers(init?.headers).get('authorization') ?? '')
+      return new Response(JSON.stringify({ data: [] }), { status: 200 })
+    })
+
+    await discoverEndpointModels({
+      source: 'endpoint',
+      baseURL: 'https://gateway.example/v1',
+      apiKey: 'typed-key',
+    }, async () => 'stored-key')
+    await discoverEndpointModels({
+      source: 'endpoint',
+      baseURL: 'https://gateway.example/v1',
+    }, async () => 'stored-key')
+
+    expect(keys).toEqual(['Bearer typed-key', 'Bearer stored-key'])
+  })
+
+  it('retains built-in vision metadata when an explicit catalog names that model ID', () => {
+    const connection = resolveAdapterOptions({ models: [{ id: 'deepseek-v4-flash-vision-exp' }] })
+    expect(connection.models).toContainEqual(expect.objectContaining({
+      id: 'deepseek-v4-flash-vision-exp',
+      inputModalities: ['text', 'image'],
+      imagePixelBudget: expect.any(Number),
+      imageMaxBytes: expect.any(Number),
+    }))
   })
 
   it.each(['off', 'low', 'max'] as const)('uses the configured %s reasoning default', async (effort) => {

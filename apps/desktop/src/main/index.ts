@@ -14,7 +14,9 @@ import { join, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { existsSync, appendFileSync } from 'node:fs'
 import { resolveDshHome } from '@deepseek-ai/dsh-home-paths'
+import type {} from '@deepseek-ai/dsh-agent-presets'
 import { startDshHost, type DshDesktopHost } from './dsh-core.ts'
+import { revealUserAgentPreset } from './reveal-agent-preset.ts'
 
 const __filename = fileURLToPath(import.meta.url)
 const __dirname = dirname(__filename)
@@ -246,6 +248,14 @@ ipcMain.handle('dsh:openExternal', async (_event, targetUrl: string) => {
 
 ipcMain.handle('dsh:openConfigDirectory', async () => {
   await shell.openPath(resolveDshHome())
+})
+
+ipcMain.handle('dsh:revealAgentPreset', async (_event, agentPreset: unknown) => {
+  const host = dshHost
+  if (host === null) throw new Error('DSH host is not ready')
+  await revealUserAgentPreset(host.ctx.get('agentPresets'), agentPreset, (path) => {
+    shell.showItemInFolder(path)
+  })
 })
 
 ipcMain.on('dsh:notify', (_event, { title, body }: { title: string; body: string }) => {

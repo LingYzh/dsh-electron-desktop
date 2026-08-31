@@ -193,6 +193,8 @@ export interface LlmConfigurableProvider {
  * route: a provider being added has no route to name.
  */
 export interface LlmModelDiscoveryRequest {
+  /** Which model source the configuration surface is asking for. */
+  source: ModelDiscoverySource
   /**
    * Route the draft is editing, when it edits an existing one. A route whose
    * adapter already knows its models answers from that knowledge instead of
@@ -212,6 +214,15 @@ export interface LlmModelDiscoveryRequest {
   /** Caller cancellation; implementations must settle promptly after it aborts. */
   signal?: AbortSignal
 }
+
+/** A provider-owned model source exposed to configuration surfaces. */
+export type ModelDiscoverySource = 'builtin' | 'endpoint'
+
+/** Source-specific discovery callbacks one adapter family exposes for a settings namespace. */
+export type LlmModelDiscoveryHandlers = Partial<Record<
+  ModelDiscoverySource,
+  (request: LlmModelDiscoveryRequest) => Promise<readonly LlmDiscoveredModel[]>
+>>
 
 /**
  * One model an endpoint reports about itself. Every field but the id is

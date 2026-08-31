@@ -11,22 +11,22 @@ import type {
   GenerateOptions,
   LlmConfigurableProvider,
   LlmDiscoveredModel,
-  LlmFailure,
   LlmModelContext,
+  LlmModelDiscoveryHandlers,
   LlmModelDiscoveryRequest,
   LlmModelInfo,
   LlmResolvedModelInfo,
   LlmProviderInfo,
   ModelModality,
+  ModelDiscoverySource,
   StreamChunk,
 } from './types.ts'
 import { freezeMessage, type Message } from './message.ts'
 import { resolveRetryPolicy } from './retry-policy.ts'
 import type { ResolvedRetryPolicy } from './retry-policy.ts'
-import type { ProviderRequestId } from './brand.ts'
 import { callConfigEquals, deepFreeze } from './call-config.ts'
 import type { LlmCallConfig, LlmCallConfigAdapterDefaults } from './call-config.ts'
-import { HarnessError, INVALID_CREDENTIAL_CODE } from './error.ts'
+import { INVALID_CREDENTIAL_CODE, LlmError } from './error.ts'
 import { normalizeLlmFailure } from './adapter-failure.ts'
 import { normalizeApiKey } from './api-key.ts'
 import { contentHasImage, projectImagesForTextModel } from './content.ts'
@@ -38,6 +38,7 @@ export * from './error.ts'
 export * from './api-key.ts'
 export * from './types.ts'
 export * from './content.ts'
+export * from './model-discovery.ts'
 export * from './message.ts'
 export * from './retry-policy.ts'
 export { BlockAssembler } from './assembler.ts'
@@ -64,56 +65,6 @@ declare module '@deepseek-ai/cordis' {
      */
     'llm/stream'(this: LlmRuntime, options: GenerateOptions, next: () => AsyncIterable<StreamChunk>): AsyncIterable<StreamChunk>
 
-  }
-}
-
-/** Structured provider facts and cause accepted by {@link LlmError}. */
-export interface LlmErrorOptions extends ErrorOptions {
-  /** Valid HTTP status observed at the provider boundary. */
-  status?: number
-  /** Positive finite provider-requested delay in milliseconds. */
-  providerRetryAfterMs?: number
-  /** Non-empty opaque provider request id. */
-  requestId?: ProviderRequestId
-}
-
-/**
- * Typed error for LLM-related failures. Extends {@link HarnessError}, so the
- * `code` string (e.g. `AUTH`, `RATE_LIMIT`, `NO_ADAPTER`) is shared taxonomy.
- */
-export class LlmError extends HarnessError {
-  /** Serializable facts retained beside this live Error. */
-  readonly failure: LlmFailure
-
-  /**
-   * @param message - non-empty human-readable failure summary.
-   * @param code - non-empty stable provider-neutral machine code.
-   * @param options - optional cause and validated serializable provider facts.
-   */
-  constructor(message: string, code: string, options?: LlmErrorOptions) {
-    if (typeof message !== 'string' || message.length === 0) throw new Error('LlmError message must be a non-empty string')
-    if (typeof code !== 'string' || code.length === 0) throw new Error('LlmError code must be a non-empty string')
-    if (options?.status !== undefined
-      && (!Number.isInteger(options.status) || options.status < 100 || options.status > 599)) {
-      throw new Error('LlmError status must be an integer from 100 through 599')
-    }
-    if (options?.providerRetryAfterMs !== undefined
-      && (!Number.isFinite(options.providerRetryAfterMs) || options.providerRetryAfterMs <= 0)) {
-      throw new Error('LlmError providerRetryAfterMs must be a positive finite number')
-    }
-    if (options?.requestId !== undefined
-      && (typeof options.requestId !== 'string' || options.requestId.length === 0)) {
-      throw new Error('LlmError requestId must be a non-empty string')
-    }
-    super(message, code, options)
-    this.name = 'LlmError'
-    this.failure = Object.freeze({
-      message,
-      code,
-      ...options?.status === undefined ? {} : { status: options.status },
-      ...options?.providerRetryAfterMs === undefined ? {} : { providerRetryAfterMs: options.providerRetryAfterMs },
-      ...options?.requestId === undefined ? {} : { requestId: options.requestId },
-    })
   }
 }
 
@@ -311,10 +262,10 @@ export interface DirectoryRegistrationHandle {
 export class LlmRuntime extends Service {
   private adapters = new Map<string, AdapterRegistration>()
   private directory = new Map<string, LlmConfigurableProvider>()
-  private discoveries = new Map<
-    string,
+  private discoveries = new Map<string, Map<
+    ModelDiscoverySource,
     (request: LlmModelDiscoveryRequest) => Promise<readonly LlmDiscoveredModel[]>
-  >()
+  >>()
 
   constructor(ctx: Context) {
     super(ctx, 'llm')
@@ -525,12 +476,12 @@ export class LlmRuntime extends Service {
    * directory, and because a provider being *added* has no route to name yet.
    * Disposed with the fiber.
    * @param settingsNs - the namespace whose profiles this discovery serves.
-   * @param discover - interrogates one endpoint; must honor `request.signal`.
+   * @param discoverers - callbacks for the model sources this namespace exposes.
    * @returns the disposer that withdraws the offer.
    */
   registerModelDiscovery(
     settingsNs: string,
-    discover: (request: LlmModelDiscoveryRequest) => Promise<readonly LlmDiscoveredModel[]>,
+    discoverers: LlmModelDiscoveryHandlers,
   ): () => void {
     const dispose = this.ctx.effect(function* (this: LlmRuntime) {
       if (settingsNs.length === 0) {
@@ -539,7 +490,15 @@ export class LlmRuntime extends Service {
       if (this.discoveries.has(settingsNs)) {
         throw new LlmError(`model discovery for "${settingsNs}" is already registered`, 'DUPLICATE_DISCOVERY')
       }
-      this.discoveries.set(settingsNs, discover)
+      const offered = new Map<ModelDiscoverySource, (request: LlmModelDiscoveryRequest) => Promise<readonly LlmDiscoveredModel[]>>()
+      for (const source of ['builtin', 'endpoint'] as const) {
+        const discover = discoverers[source]
+        if (discover !== undefined) offered.set(source, discover)
+      }
+      if (offered.size === 0) {
+        throw new LlmError('model discovery needs at least one source', 'INVALID_DISCOVERY')
+      }
+      this.discoveries.set(settingsNs, offered)
       yield () => {
         this.discoveries.delete(settingsNs)
       }
@@ -548,26 +507,41 @@ export class LlmRuntime extends Service {
   }
 
   /**
+   * Whether a settings namespace exposes one model-discovery source.
+   * @param settingsNs - namespace a configurable provider belongs to.
+   * @param source - candidate source requested by the UI.
+   * @returns whether calling {@link discoverModels} can serve this source.
+   */
+  hasModelDiscovery(settingsNs: string, source: ModelDiscoverySource): boolean {
+    return this.discoveries.get(settingsNs)?.has(source) ?? false
+  }
+
+  /**
    * Interrogate one provider endpoint for the models it advertises. The
    * request describes a draft, not a stored route, so nothing here reads or
    * writes settings or credentials — the caller owns both, and the reply is
    * candidate metadata a surface may offer for adoption.
    * @param settingsNs - namespace whose registered discovery serves this draft.
-   * @param request - the endpoint, protocol, and one-shot credential to use.
+   * @param request - source plus endpoint, protocol, and one-shot credential.
    * @returns the advertised models, deduplicated in endpoint order.
    */
   async discoverModels(
     settingsNs: string,
     request: LlmModelDiscoveryRequest,
   ): Promise<LlmDiscoveredModel[]> {
-    const discover = this.discoveries.get(settingsNs)
-    if (discover === undefined) {
+    const registered = this.discoveries.get(settingsNs)
+    if (registered === undefined) {
       throw new LlmError(`no model discovery is registered for "${settingsNs}"`, 'NO_DISCOVERY')
     }
-    // One of the two identifies what to describe: a route the adapter knows, or
-    // an endpoint to ask. Neither leaves nothing to answer about.
-    if ((request.provider ?? '').length === 0 && (request.baseURL ?? '').length === 0) {
-      throw new LlmError('model discovery needs a provider route or a baseURL', 'INVALID_DISCOVERY')
+    const discover = registered.get(request.source)
+    if (discover === undefined) {
+      throw new LlmError(`no ${request.source} model discovery is registered for "${settingsNs}"`, 'NO_DISCOVERY')
+    }
+    if (request.source === 'builtin' && (request.provider ?? '').length === 0) {
+      throw new LlmError('builtin model discovery needs a provider route', 'INVALID_DISCOVERY')
+    }
+    if (request.source === 'endpoint' && (request.baseURL ?? '').length === 0) {
+      throw new LlmError('endpoint model discovery needs a baseURL', 'INVALID_DISCOVERY')
     }
     const discovered = await discover(request)
     const seen = new Set<string>()

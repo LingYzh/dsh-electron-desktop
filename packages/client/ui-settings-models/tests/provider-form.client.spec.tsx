@@ -94,6 +94,8 @@ function scriptedFace(options: {
           settingsPath: ['providers', provider],
           active: true,
           declared: options.declaredRoutes?.includes(provider) ?? false,
+          supportsBuiltinModelCatalog: !(options.declaredRoutes?.includes(provider) ?? false),
+          supportsEndpointModelDiscovery: true,
         })),
       }))),
       models: vi.fn(() => Promise.resolve(ok({ groups: [], failures: [] }))),
@@ -824,6 +826,8 @@ describe('hand-declared providers', () => {
         settingsPath: ['providers', 'acme-gateway'],
         active: true,
         declared: true,
+        supportsBuiltinModelCatalog: false,
+        supportsEndpointModelDiscovery: true,
       }],
     })))
     openEditor('acme-gateway')
