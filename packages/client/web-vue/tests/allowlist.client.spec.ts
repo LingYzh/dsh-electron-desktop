@@ -30,6 +30,7 @@ describe('filterVueClientPlugins', () => {
       '@deepseek-ai/dsh-api-gateway',
       '@deepseek-ai/dsh-api-remotes',
       '@deepseek-ai/dsh-client-runtime',
+      '@deepseek-ai/dsh-client-conversation',
       '@deepseek-ai/dsh-client-ui-settings',
     ])
   })

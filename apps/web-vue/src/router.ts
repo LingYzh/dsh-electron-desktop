@@ -1,10 +1,10 @@
 /**
- * Vue Router for the parallel frontend. Settings is the default; Chat is a
- * placeholder until those surfaces are rewritten.
+ * Vue Router for the parallel frontend. Chat is the default, while settings
+ * surfaces remain in a separate route tree.
  */
 import { createRouter, createWebHistory } from 'vue-router'
 import { VUE_HISTORY_BASE } from '@deepseek-ai/dsh-client-ui-vue-app'
-import ChatPlaceholder from '@deepseek-ai/dsh-client-ui-vue-app/src/ChatPlaceholder.vue'
+import ConversationPage from '@deepseek-ai/dsh-client-ui-vue-conversation/src/ConversationPage.vue'
 import SettingsLayout from '@deepseek-ai/dsh-client-ui-vue-settings/src/SettingsLayout.vue'
 import GeneralSettings from '@deepseek-ai/dsh-client-ui-vue-settings/src/GeneralSettings.vue'
 import ModelsPage from '@deepseek-ai/dsh-client-ui-vue-settings/src/ModelsPage.vue'
@@ -13,7 +13,7 @@ import AgentPresetsPage from '@deepseek-ai/dsh-client-ui-vue-settings/src/AgentP
 
 /**
  * Create the Vue router with history base `/vue/`.
- * @returns a router whose default route is Settings → Models.
+ * @returns a router whose default route is the conversation page.
  */
 export function createVueRouter(): ReturnType<typeof createRouter> {
   return createRouter({
@@ -31,7 +31,7 @@ export function createVueRouter(): ReturnType<typeof createRouter> {
           { path: 'presets', component: AgentPresetsPage },
         ],
       },
-      { path: '/chat', component: ChatPlaceholder },
+      { path: '/chat', component: ConversationPage },
     ],
   })
 }

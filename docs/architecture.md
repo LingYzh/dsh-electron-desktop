@@ -83,6 +83,8 @@ turn/end
 
 `turn/*`, `step/*`, `user/message`, `assistant/*`, and `tool/*` are durable session events; the rest are live extension points across three domains. `agent/pre-step`, `agent/request`, `llm/stream`, and the three `tools/*` events are waterfalls, whose listeners must call `next()` to delegate; `agent/turn-stopping` is serial and has no `next()`.
 
+The browser conversation read side is framework-neutral: `@deepseek-ai/dsh-client-conversation` folds session events into Chat nodes and owns session-addressed composer behavior. React and Vue subscribe to those faces through separate presentation packages; the Vue boot allowlist loads the domain plugin but never React slots or `ui-renderer`.
+
 Input reaches the driver through one inbox. Some messages wake it immediately; injected context waits in the inbox until another message does.
 
 `agent/pre-step` decides what the model sees. Listeners may rewrite the claimed messages or reject them outright; a rejected or empty first claim still closes a durable turn that spent no step, so the log records the attempt. Each step reads the prompt sections and tool schemas that plugins registered.

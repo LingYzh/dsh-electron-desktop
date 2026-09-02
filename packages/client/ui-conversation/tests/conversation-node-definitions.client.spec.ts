@@ -4,21 +4,21 @@ import type {
   ConversationNodeDefinition, ConversationViewDefinition,
 } from '@deepseek-ai/dsh-client-runtime/client'
 import { ConversationNodeAssembler } from '@deepseek-ai/dsh-client-runtime/client'
-import { assistantDefinition } from '../src/client/conversation-nodes/assistant.ts'
-import { chatViewDefinition } from '../src/client/conversation-nodes/chat-snapshot-builder.ts'
-import { commandDefinition } from '../src/client/conversation-nodes/command.ts'
-import { compactionDefinition } from '../src/client/conversation-nodes/compaction.ts'
-import { unknownFallbackDefinition } from '../src/client/conversation-nodes/fallback.ts'
-import { nextStepInboxDefinition, nextTurnInboxDefinition } from '../src/client/conversation-nodes/inbox.ts'
-import { messageDefinition } from '../src/client/conversation-nodes/message.ts'
-import { retryDefinition } from '../src/client/conversation-nodes/retry.ts'
-import { toolDefinition } from '../src/client/conversation-nodes/tool.ts'
-import { turnErrorDefinition } from '../src/client/conversation-nodes/turn-error.ts'
-import { turnMaxTokensDefinition } from '../src/client/conversation-nodes/turn-max-tokens.ts'
-import { turnTailDefinition } from '../src/client/conversation-nodes/turn-tail.ts'
+import { assistantDefinition } from '@deepseek-ai/dsh-client-conversation/src/client/conversation-nodes/assistant.ts'
+import { chatViewDefinition } from '@deepseek-ai/dsh-client-conversation/src/client/conversation-nodes/chat-snapshot-builder.ts'
+import { commandDefinition } from '@deepseek-ai/dsh-client-conversation/src/client/conversation-nodes/command.ts'
+import { compactionDefinition } from '@deepseek-ai/dsh-client-conversation/src/client/conversation-nodes/compaction.ts'
+import { unknownFallbackDefinition } from '@deepseek-ai/dsh-client-conversation/src/client/conversation-nodes/fallback.ts'
+import { nextStepInboxDefinition, nextTurnInboxDefinition } from '@deepseek-ai/dsh-client-conversation/src/client/conversation-nodes/inbox.ts'
+import { messageDefinition } from '@deepseek-ai/dsh-client-conversation/src/client/conversation-nodes/message.ts'
+import { retryDefinition } from '@deepseek-ai/dsh-client-conversation/src/client/conversation-nodes/retry.ts'
+import { toolDefinition } from '@deepseek-ai/dsh-client-conversation/src/client/conversation-nodes/tool.ts'
+import { turnErrorDefinition } from '@deepseek-ai/dsh-client-conversation/src/client/conversation-nodes/turn-error.ts'
+import { turnMaxTokensDefinition } from '@deepseek-ai/dsh-client-conversation/src/client/conversation-nodes/turn-max-tokens.ts'
+import { turnTailDefinition } from '@deepseek-ai/dsh-client-conversation/src/client/conversation-nodes/turn-tail.ts'
 import type {
   AssistantChatData, ManualCompactionChatData, RetryChatData, ToolChatData, TurnTailChatData,
-} from '../src/client/contract/chat-nodes.ts'
+} from '@deepseek-ai/dsh-client-conversation/client'
 
 const DEFINITIONS: readonly ConversationNodeDefinition[] = [
   nextTurnInboxDefinition,

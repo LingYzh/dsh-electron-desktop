@@ -3,16 +3,7 @@
  * between the independently implemented skeleton and chat domains; `apply.ts`
  * owns their slot assembly.
  */
-export type {} from './conversation-nodes/assistant.ts'
-export type {} from './conversation-nodes/command.ts'
-export type {} from './conversation-nodes/compaction.ts'
-export type {} from './conversation-nodes/fallback.ts'
-export type {} from './conversation-nodes/message.ts'
-export type {} from './conversation-nodes/retry.ts'
-export type {} from './conversation-nodes/tool.ts'
-export type {} from './conversation-nodes/turn-error.ts'
-export type {} from './conversation-nodes/turn-max-tokens.ts'
-export type {} from './conversation-nodes/turn-tail.ts'
+export type {} from '@deepseek-ai/dsh-client-conversation/client'
 
 export { apply, inject } from './apply.ts'
 export { ConversationController } from './service.ts'
@@ -26,7 +17,7 @@ export type { ConversationKey } from './locales.ts'
 export type {
   AssistantChatData, ChatNode, ChatNodeDataMap, ChatNodeKind, ManualCompactionChatData,
   RetryChatData, ToolChatData, TurnTailChatData,
-} from './contract/chat-nodes.ts'
+} from '@deepseek-ai/dsh-client-conversation/client'
 export type {
   ChatFileMentions, ChatNodeOwnerProps, ChatNodeViewProps,
   ChatStore, ChatViewInjected, ChatViewSlotProps, CommandRowOwnerProps, CommandRowProps, ComposerBarInjected,

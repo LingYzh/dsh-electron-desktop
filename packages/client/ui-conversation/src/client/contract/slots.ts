@@ -19,7 +19,7 @@ import type {
 } from '../input/contract.ts'
 import type { createChatStore } from '../stores.ts'
 import type { ComposerSubmitGesture, InputSubmitMode } from './composer-submission.ts'
-import type { ChatNode, ChatNodeKind } from './chat-nodes.ts'
+import type { ChatNode, ChatNodeKind } from '@deepseek-ai/dsh-client-conversation/client'
 import type { CallId, SelectionTarget, ViewTab } from './views.ts'
 
 /** Browser-owned image that has not crossed the durable host boundary. */

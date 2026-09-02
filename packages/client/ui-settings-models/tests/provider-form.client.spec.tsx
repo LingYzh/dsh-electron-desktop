@@ -442,8 +442,8 @@ describe('endpoint interrogation', () => {
     await waitFor(() => { expect(discover).toHaveBeenCalled() })
     expect(firstProbe(discover)).toEqual({
       settingsNs: 'llm-pi-ai',
-      // The route is named, so an adapter that already describes it answers
-      // from its own registry rather than the endpoint.
+      // 表单里草拟了 URL：问的是端点本身，provider 只是随行的路由名。
+      source: 'endpoint',
       provider: 'openai',
       baseURL: 'https://edited.example/v1',
       apiKey: 'typed-not-saved',
@@ -463,6 +463,7 @@ describe('endpoint interrogation', () => {
     await waitFor(() => { expect(discover).toHaveBeenCalled() })
     expect(firstProbe(discover)).toEqual({
       settingsNs: 'llm-pi-ai',
+      source: 'endpoint',
       provider: 'openai',
       baseURL: 'https://proxy.example/v1',
       api: 'openai-responses',
@@ -533,7 +534,7 @@ describe('endpoint interrogation', () => {
     fireEvent.click(screen.getByText(en.fetchModels))
 
     await waitFor(() => { expect(discover).toHaveBeenCalled() })
-    expect(firstProbe(discover)).toEqual({ settingsNs: 'llm-pi-ai', provider: 'openai' })
+    expect(firstProbe(discover)).toEqual({ settingsNs: 'llm-pi-ai', source: 'builtin', provider: 'openai' })
   })
 
   it('keeps the create card asking only once it has an endpoint', () => {
@@ -556,6 +557,7 @@ describe('endpoint interrogation', () => {
     // A provider being declared names no route, so only the endpoint travels.
     expect(firstProbe(scripted.discover)).toEqual({
       settingsNs: 'llm-pi-ai',
+      source: 'endpoint',
       baseURL: 'https://acme.test/v1',
       api: 'openai-completions',
     })

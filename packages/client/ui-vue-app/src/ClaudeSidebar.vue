@@ -1,278 +1,408 @@
 <template>
     <div class="claude-sidebar d-flex flex-column h-100">
-        <!-- 顶部: 模式切换胶囊 (全宽分段控件, 对齐 Claude Desktop) -->
         <div class="sidebar-top-bar px-3 pt-3 pb-2">
             <div class="mode-capsule d-flex align-center pa-1 rounded-pill border">
-                <button
-                    type="button"
-                    class="capsule-btn text-caption px-3 py-1 rounded-pill"
-                    :class="{ active: mode === 'cowork' }"
+                <v-btn
+                    class="mode-button text-none"
+                    :variant="mode === 'cowork' ? 'flat' : 'text'"
+                    :color="mode === 'cowork' ? 'surface-bright' : undefined"
+                    size="small"
+                    rounded="pill"
+                    prepend-icon="mdi-transit-connection-variant"
                     @click="mode = 'cowork'"
                 >
-                    <v-icon size="12" icon="mdi-transit-connection-variant" class="mr-1" />
                     Cowork
-                </button>
-                <button
-                    type="button"
-                    class="capsule-btn text-caption px-3 py-1 rounded-pill"
-                    :class="{ active: mode === 'code' }"
+                </v-btn>
+                <v-btn
+                    class="mode-button text-none"
+                    :variant="mode === 'code' ? 'flat' : 'text'"
+                    :color="mode === 'code' ? 'surface-bright' : undefined"
+                    size="small"
+                    rounded="pill"
+                    prepend-icon="mdi-code-tags"
                     @click="mode = 'code'"
                 >
-                    <v-icon size="12" icon="mdi-code-tags" class="mr-1" />
                     Code
-                </button>
+                </v-btn>
             </div>
         </div>
 
-        <!-- 醒目新建会话主按钮 (+ New), 文字左对齐 -->
         <div class="px-3 pt-1 pb-2">
             <v-btn
                 block
-                variant="tonal"
+                class="new-session-btn justify-start text-none"
                 color="primary"
+                variant="tonal"
                 rounded="lg"
                 height="40"
-                class="new-session-btn justify-start text-none font-weight-medium px-3"
                 prepend-icon="mdi-plus"
                 @click="startNewSession"
             >
                 {{ isZh ? '新建会话' : 'New' }}
             </v-btn>
+            <v-text-field
+                v-model="query"
+                class="sidebar-search mt-2"
+                :placeholder="isZh ? '搜索会话' : 'Search chats'"
+                prepend-inner-icon="mdi-magnify"
+                density="compact"
+                variant="solo-filled"
+                rounded="lg"
+                flat
+                clearable
+                hide-details
+            />
         </div>
 
-        <!-- 中间主体: 基于工作目录的会话列表 (组之间纯间距分隔, 无分界线) -->
-        <div class="sidebar-content flex-grow-1 overflow-y-auto px-3 pt-1 pb-2">
-            <!-- 空态提示 -->
-            <div v-if="workspaceList.length === 0" class="px-3 py-4 text-center text-caption text-medium-emphasis">
-                {{ isZh ? '暂无工作区会话' : 'No workspaces yet' }}
+        <div class="sidebar-content flex-grow-1 overflow-y-auto px-3 pb-2">
+            <div v-if="workspaceList.length === 0" class="px-3 py-5 text-center text-caption text-medium-emphasis">
+                {{ isZh ? '暂无工作区，点击“新建会话”选择目录' : 'Choose a folder to start' }}
             </div>
 
-            <!-- 按工作区分组 -->
             <div
-                v-for="ws in workspaceList"
-                :key="ws.id"
+                v-for="workspace in workspaceList"
+                :key="workspace.workspaceId"
                 class="workspace-group mb-3"
             >
-                <!-- 分组标题行: chevron 悬停才显示, + 按钮常显 (功能待接线) -->
                 <div
-                    class="workspace-header d-flex align-center justify-space-between px-3 py-1 rounded cursor-pointer"
-                    @click="toggleWorkspace(ws.id)"
+                    class="workspace-header d-flex align-center px-2 py-1 rounded"
+                    @click="toggleWorkspace(workspace.workspaceId)"
                 >
-                    <div class="d-flex align-center ga-1 overflow-hidden">
-                        <v-icon
-                            size="14"
-                            :icon="expandedWorkspaces.has(ws.id) ? 'mdi-chevron-down' : 'mdi-chevron-right'"
-                            class="workspace-chevron text-medium-emphasis flex-shrink-0"
-                        />
-                        <span class="text-caption text-medium-emphasis text-truncate">{{ ws.name || ws.path.split(/[\\/]/).pop() || ws.id }}</span>
-                    </div>
-                    <!-- 在该工作区新建会话; 参考图常显, 功能待后续接线 -->
+                    <v-icon
+                        size="15"
+                        :icon="expandedWorkspaces.has(workspace.workspaceId) ? 'mdi-chevron-down' : 'mdi-chevron-right'"
+                        class="workspace-chevron text-medium-emphasis flex-shrink-0"
+                    />
+                    <span class="text-caption text-medium-emphasis text-truncate ml-1">{{ workspace.title }}</span>
+                    <v-spacer />
                     <v-btn
                         icon="mdi-plus"
                         variant="text"
                         size="x-small"
                         density="compact"
-                        class="text-medium-emphasis flex-shrink-0"
+                        :aria-label="`${workspace.title} 新建会话`"
+                        @click.stop="startWorkspaceSession(workspace.workspaceId)"
                     />
+                    <v-menu>
+                        <template #activator="{ props: menuProps }">
+                            <v-btn
+                                v-bind="menuProps"
+                                icon="mdi-dots-horizontal"
+                                variant="text"
+                                size="x-small"
+                                density="compact"
+                                :aria-label="`${workspace.title} 工作区操作`"
+                                @click.stop
+                            />
+                        </template>
+                        <v-list density="compact">
+                            <v-list-item prepend-icon="mdi-pencil-outline" title="重命名工作区" @click="editWorkspace(workspace)" />
+                            <v-list-item prepend-icon="mdi-delete-outline" title="移除工作区" @click="confirmDeleteWorkspace(workspace)" />
+                        </v-list>
+                    </v-menu>
                 </div>
 
-                <!-- 工作区下的会话列表 -->
-                <div v-if="expandedWorkspaces.has(ws.id)" class="session-list pl-3 mt-1 d-flex flex-column ga-1">
+                <div v-if="expandedWorkspaces.has(workspace.workspaceId)" class="session-list pl-2 mt-1 d-flex flex-column ga-1">
                     <div
-                        v-for="session in visibleSessionsFor(ws)"
+                        v-for="session in visibleSessionsFor(workspace)"
                         :key="session.id"
-                        class="session-item d-flex align-center px-3 py-1 rounded cursor-pointer"
-                        :class="{ active: currentSessionId === session.id }"
-                        @click="selectSession(session.id)"
-                    >
-                        <span
-                            class="status-ring mr-2 flex-shrink-0"
-                            :class="statusClassFor(session)"
-                        />
-                        <span class="text-caption text-truncate">{{ session.displayTitle || session.title || (isZh ? '新会话' : 'New session') }}</span>
-                    </div>
-
-                    <!-- 超过 5 条时展开折叠 -->
-                    <div
-                        v-if="hasMoreSessions(ws)"
-                        class="show-more-btn px-3 py-1 text-caption text-medium-emphasis cursor-pointer"
-                        @click="toggleShowAll(ws.id)"
-                    >
-                        {{ showAllWorkspaces.has(ws.id) ? (isZh ? '收起' : 'Show less') : (isZh ? `展开其余 ${remainingCount(ws)} 个` : `Show ${remainingCount(ws)} more`) }}
-                    </div>
-                </div>
-            </div>
-
-            <!-- 未分组会话 (Ungrouped) -->
-            <div v-if="ungroupedSessions.length > 0" class="workspace-group mb-3">
-                <div
-                    class="workspace-header d-flex align-center justify-space-between px-3 py-1 rounded cursor-pointer"
-                    @click="toggleWorkspace('__ungrouped__')"
-                >
-                    <div class="d-flex align-center ga-1">
-                        <v-icon
-                            size="14"
-                            :icon="expandedWorkspaces.has('__ungrouped__') ? 'mdi-chevron-down' : 'mdi-chevron-right'"
-                            class="workspace-chevron text-medium-emphasis flex-shrink-0"
-                        />
-                        <span class="text-caption text-medium-emphasis">{{ isZh ? '其他会话' : 'Other Sessions' }}</span>
-                    </div>
-                </div>
-
-                <div v-if="expandedWorkspaces.has('__ungrouped__')" class="session-list pl-3 mt-1 d-flex flex-column ga-1">
-                    <div
-                        v-for="session in ungroupedSessions"
-                        :key="session.id"
-                        class="session-item d-flex align-center px-3 py-1 rounded cursor-pointer"
+                        class="session-item d-flex align-center pl-3 pr-1 py-1 rounded"
                         :class="{ active: currentSessionId === session.id }"
                         @click="selectSession(session.id)"
                     >
                         <span class="status-ring mr-2 flex-shrink-0" :class="statusClassFor(session)" />
-                        <span class="text-caption text-truncate">{{ session.displayTitle || session.title || (isZh ? '新会话' : 'New session') }}</span>
+                        <span class="text-caption text-truncate">{{ session.displayTitle }}</span>
+                        <v-spacer />
+                        <v-menu>
+                            <template #activator="{ props: menuProps }">
+                                <v-btn
+                                    v-bind="menuProps"
+                                    class="session-menu"
+                                    icon="mdi-dots-horizontal"
+                                    variant="text"
+                                    size="x-small"
+                                    density="compact"
+                                    :aria-label="`${session.displayTitle} 会话操作`"
+                                    @click.stop
+                                />
+                            </template>
+                            <v-list density="compact">
+                                <v-list-item prepend-icon="mdi-pencil-outline" title="重命名" @click="editSession(session)" />
+                                <v-list-item prepend-icon="mdi-archive-outline" title="归档" @click="archiveSession(session.id)" />
+                            </v-list>
+                        </v-menu>
+                    </div>
+
+                    <v-btn
+                        v-if="hasMoreSessions(workspace)"
+                        class="show-more-btn justify-start text-none"
+                        size="small"
+                        variant="text"
+                        @click="toggleShowAll(workspace.workspaceId)"
+                    >
+                        {{ showAllWorkspaces.has(workspace.workspaceId)
+                            ? (isZh ? '收起' : 'Show less')
+                            : (isZh ? `展开其余 ${remainingCount(workspace)} 个` : `Show ${remainingCount(workspace)} more`) }}
+                    </v-btn>
+                </div>
+            </div>
+
+            <div v-if="ungroupedSessions.length" class="workspace-group mb-3">
+                <div class="workspace-header d-flex align-center px-2 py-1 rounded" @click="toggleWorkspace(UNGROUPED)">
+                    <v-icon
+                        size="15"
+                        :icon="expandedWorkspaces.has(UNGROUPED) ? 'mdi-chevron-down' : 'mdi-chevron-right'"
+                        class="text-medium-emphasis"
+                    />
+                    <span class="text-caption text-medium-emphasis ml-1">{{ isZh ? '其他会话' : 'Other sessions' }}</span>
+                </div>
+                <div v-if="expandedWorkspaces.has(UNGROUPED)" class="session-list pl-2 mt-1 d-flex flex-column ga-1">
+                    <div
+                        v-for="session in ungroupedSessions"
+                        :key="session.id"
+                        class="session-item d-flex align-center pl-3 pr-1 py-1 rounded"
+                        :class="{ active: currentSessionId === session.id }"
+                        @click="selectSession(session.id)"
+                    >
+                        <span class="status-ring mr-2" :class="statusClassFor(session)" />
+                        <span class="text-caption text-truncate">{{ session.displayTitle }}</span>
+                        <v-spacer />
+                        <v-menu>
+                            <template #activator="{ props: menuProps }">
+                                <v-btn
+                                    v-bind="menuProps"
+                                    class="session-menu"
+                                    icon="mdi-dots-horizontal"
+                                    variant="text"
+                                    size="x-small"
+                                    @click.stop
+                                />
+                            </template>
+                            <v-list density="compact">
+                                <v-list-item prepend-icon="mdi-pencil-outline" title="重命名" @click="editSession(session)" />
+                                <v-list-item prepend-icon="mdi-archive-outline" title="归档" @click="archiveSession(session.id)" />
+                            </v-list>
+                        </v-menu>
                     </div>
                 </div>
             </div>
         </div>
 
-        <!-- 底部设置按钮: 纯中文/纯英文显示 -->
         <div class="sidebar-footer px-3 pt-1 pb-3">
+            <v-alert v-if="actionError" class="mb-2" density="compact" type="error" variant="tonal" closable @click:close="actionError = null">
+                {{ actionError }}
+            </v-alert>
             <v-btn
                 block
+                class="settings-direct-btn justify-start text-none"
                 variant="text"
                 rounded="lg"
-                class="settings-direct-btn justify-start text-none font-weight-medium"
                 prepend-icon="mdi-cog-outline"
                 @click="$emit('open-settings')"
             >
                 {{ isZh ? '设置' : 'Settings' }}
             </v-btn>
         </div>
+
+        <v-dialog v-model="editOpen" max-width="430">
+            <v-card :title="editKind === 'session' ? '重命名会话' : '重命名工作区'">
+                <v-card-text>
+                    <v-text-field v-model="editTitle" label="名称" variant="outlined" autofocus hide-details @keydown.enter="saveEdit" />
+                </v-card-text>
+                <v-card-actions>
+                    <v-spacer />
+                    <v-btn variant="text" @click="editOpen = false">取消</v-btn>
+                    <v-btn color="primary" variant="flat" :loading="actionBusy" @click="saveEdit">保存</v-btn>
+                </v-card-actions>
+            </v-card>
+        </v-dialog>
+
+        <v-dialog v-model="deleteOpen" max-width="430">
+            <v-card title="移除工作区">
+                <v-card-text>
+                    工作区会从侧栏移除，会话记录仍会保留在“其他会话”中。
+                </v-card-text>
+                <v-card-actions>
+                    <v-spacer />
+                    <v-btn variant="text" @click="deleteOpen = false">取消</v-btn>
+                    <v-btn color="error" variant="flat" :loading="actionBusy" @click="deleteWorkspace">移除</v-btn>
+                </v-card-actions>
+            </v-card>
+        </v-dialog>
     </div>
 </template>
 
 <script setup lang="ts">
-import { ref, computed, inject } from 'vue'
+import { computed, inject, ref, watch } from 'vue'
 import type { Context } from '@deepseek-ai/cordis'
+import type {
+    SessionId, SessionSummary, WorkspaceId, WorkspaceView,
+} from '@deepseek-ai/dsh-client-runtime/client'
 import { useSnapshot } from './use-snapshot.ts'
 
-defineEmits<{ (e: 'open-settings'): void }>()
+defineEmits<{ (event: 'open-settings'): void }>()
 
 const ctx = inject<Context>('dshCtx')
+if (ctx === undefined) throw new Error('ClaudeSidebar requires dshCtx')
+
+const UNGROUPED = '__ungrouped__'
 const isZh = computed(() => {
     const saved = typeof localStorage !== 'undefined' ? localStorage.getItem('dsh:locale_preference') : null
-    if (saved) return saved.startsWith('zh')
-    return navigator?.language?.toLowerCase()?.startsWith('zh') ?? true
+    if (saved !== null) return saved.startsWith('zh')
+    return navigator.language.toLowerCase().startsWith('zh')
 })
-
 const mode = ref<'cowork' | 'code'>('code')
-
-// 1. 订阅工作区
-const workspacesService = ctx?.get('workspaces') as {
-    list?: { getSnapshot(): { items: Array<{ id: string; name?: string; path: string; sessionIds: string[] }> }; subscribe(fn: () => void): () => void }
-    startSession?: (workspaceId?: string) => void
-} | undefined
-
-const workspacesSnapshot = useSnapshot(workspacesService?.list, { items: [] })
-
-// 2. 订阅会话
-const sessionsService = ctx?.get('sessions') as {
-    list?: {
-        getSnapshot(): {
-            ids: string[]
-            byId: Record<string, { id: string; title?: string; displayTitle?: string; running?: boolean; pendingInteraction?: unknown }>
-            current?: string
-        }
-        subscribe(fn: () => void): () => void
-    }
-    open?: (id: string) => void
-    create?: (opts: unknown) => Promise<string>
-    clear?: () => void
-} | undefined
-
-const sessionsSnapshot = useSnapshot(sessionsService?.list, { ids: [], byId: {}, current: undefined })
-
+const query = ref('')
+const sessionsSnapshot = useSnapshot(ctx.sessions.list, ctx.sessions.list.getSnapshot())
+const workspacesSnapshot = useSnapshot(ctx.workspaces.list, ctx.workspaces.list.getSnapshot())
+const workspaceList = computed(() => workspacesSnapshot.value.items)
 const currentSessionId = computed(() => sessionsSnapshot.value.current)
+const expandedWorkspaces = ref(new Set<string>([UNGROUPED]))
+const showAllWorkspaces = ref(new Set<string>())
+const actionBusy = ref(false)
+const actionError = ref<string | null>(null)
+const editOpen = ref(false)
+const editKind = ref<'session' | 'workspace'>('session')
+const editId = ref<string>('')
+const editTitle = ref('')
+const deleteOpen = ref(false)
+const deleteTarget = ref<WorkspaceView | null>(null)
 
-// 服务未提供时保持空列表 (空态文案), 不再放假数据误导界面
-const workspaceList = computed(() => workspacesSnapshot.value.items ?? [])
+watch(workspaceList, (items) => {
+    const next = new Set(expandedWorkspaces.value)
+    for (const workspace of items) next.add(workspace.workspaceId)
+    expandedWorkspaces.value = next
+}, { immediate: true })
 
-const expandedWorkspaces = ref<Set<string>>(new Set(['__ungrouped__']))
-const showAllWorkspaces = ref<Set<string>>(new Set())
-
-for (const ws of workspaceList.value) {
-    expandedWorkspaces.value.add(ws.id)
+function visibleSession(session: SessionSummary | undefined): session is SessionSummary {
+    if (session === undefined || session.blank) return false
+    if (workspacesSnapshot.value.archivedSessionIds.includes(session.id)) return false
+    const needle = query.value.trim().toLocaleLowerCase()
+    return needle === '' || session.displayTitle.toLocaleLowerCase().includes(needle)
 }
 
-function toggleWorkspace(id: string): void {
-    if (expandedWorkspaces.value.has(id)) {
-        expandedWorkspaces.value.delete(id)
-    } else {
-        expandedWorkspaces.value.add(id)
-    }
+function allSessionsFor(workspace: WorkspaceView): SessionSummary[] {
+    return workspace.sessionIds
+        .map(id => sessionsSnapshot.value.byId[id])
+        .filter(visibleSession)
 }
 
-function toggleShowAll(id: string): void {
-    if (showAllWorkspaces.value.has(id)) {
-        showAllWorkspaces.value.delete(id)
-    } else {
-        showAllWorkspaces.value.add(id)
-    }
+function visibleSessionsFor(workspace: WorkspaceView): SessionSummary[] {
+    const sessions = allSessionsFor(workspace)
+    return showAllWorkspaces.value.has(workspace.workspaceId) ? sessions : sessions.slice(0, 5)
 }
 
-interface SessionFact {
-    id: string
-    title?: string
-    displayTitle?: string
-    running?: boolean
-    pendingInteraction?: unknown
+function hasMoreSessions(workspace: WorkspaceView): boolean {
+    return allSessionsFor(workspace).length > 5
 }
 
-function allSessionsFor(ws: { sessionIds: string[] }): SessionFact[] {
-    const byId = sessionsSnapshot.value.byId
-    return ws.sessionIds.map(id => {
-        if (byId[id]) return byId[id]
-        return { id, title: id, displayTitle: id }
-    })
-}
-
-function visibleSessionsFor(ws: { id: string; sessionIds: string[] }): SessionFact[] {
-    const all = allSessionsFor(ws)
-    if (showAllWorkspaces.value.has(ws.id)) return all
-    return all.slice(0, 5)
-}
-
-function hasMoreSessions(ws: { sessionIds: string[] }): boolean {
-    return ws.sessionIds.length > 5
-}
-
-function remainingCount(ws: { sessionIds: string[] }): number {
-    return Math.max(0, ws.sessionIds.length - 5)
+function remainingCount(workspace: WorkspaceView): number {
+    return Math.max(0, allSessionsFor(workspace).length - 5)
 }
 
 const ungroupedSessions = computed(() => {
-    const claimed = new Set(workspaceList.value.flatMap(ws => ws.sessionIds))
-    const allIds = sessionsSnapshot.value.ids
-    const byId = sessionsSnapshot.value.byId
-    return allIds.filter(id => !claimed.has(id)).map(id => byId[id] ?? { id, title: id })
+    const claimed = new Set(workspaceList.value.flatMap(workspace => workspace.sessionIds))
+    return sessionsSnapshot.value.ids
+        .filter(id => !claimed.has(id))
+        .map(id => sessionsSnapshot.value.byId[id])
+        .filter(visibleSession)
 })
 
-function statusClassFor(session: SessionFact): string {
+function toggleWorkspace(id: string): void {
+    const next = new Set(expandedWorkspaces.value)
+    if (next.has(id)) next.delete(id)
+    else next.add(id)
+    expandedWorkspaces.value = next
+}
+
+function toggleShowAll(id: string): void {
+    const next = new Set(showAllWorkspaces.value)
+    if (next.has(id)) next.delete(id)
+    else next.add(id)
+    showAllWorkspaces.value = next
+}
+
+function statusClassFor(session: SessionSummary): string {
     if (session.pendingInteraction) return 'amber'
     if (session.running) return 'blue'
+    if (session.completed) return 'green'
     return 'idle'
 }
 
-function selectSession(id: string): void {
-    if (sessionsService?.open) {
-        sessionsService.open(id)
-    }
+function selectSession(id: SessionId): void {
+    ctx.sessions.open(id)
 }
 
 function startNewSession(): void {
-    if (workspacesService?.startSession) {
-        workspacesService.startSession()
-    } else if (sessionsService?.clear) {
-        sessionsService.clear()
+    ctx.workspaces.startSession()
+}
+
+function startWorkspaceSession(workspaceId: WorkspaceId): void {
+    ctx.workspaces.startSession(workspaceId)
+}
+
+function editSession(session: SessionSummary): void {
+    editKind.value = 'session'
+    editId.value = session.id
+    editTitle.value = session.displayTitle
+    editOpen.value = true
+}
+
+function editWorkspace(workspace: WorkspaceView): void {
+    editKind.value = 'workspace'
+    editId.value = workspace.workspaceId
+    editTitle.value = workspace.title
+    editOpen.value = true
+}
+
+async function saveEdit(): Promise<void> {
+    const title = editTitle.value.trim()
+    if (title === '' || actionBusy.value) return
+    actionBusy.value = true
+    actionError.value = null
+    try {
+        if (editKind.value === 'workspace') {
+            await ctx.workspaces.rename(editId.value as WorkspaceId, title)
+        } else {
+            const session = ctx.sessions.binding(editId.value as SessionId)?.session
+            if (session === undefined) throw new Error('会话当前不可用')
+            const result = await session.rename(title)
+            if (!result.ok) throw new Error(result.error.message)
+        }
+        editOpen.value = false
+    } catch (error) {
+        actionError.value = error instanceof Error ? error.message : String(error)
+    } finally {
+        actionBusy.value = false
+    }
+}
+
+async function archiveSession(sessionId: SessionId): Promise<void> {
+    actionError.value = null
+    try {
+        await ctx.workspaces.archiveSession(sessionId)
+    } catch (error) {
+        actionError.value = error instanceof Error ? error.message : String(error)
+    }
+}
+
+function confirmDeleteWorkspace(workspace: WorkspaceView): void {
+    deleteTarget.value = workspace
+    deleteOpen.value = true
+}
+
+async function deleteWorkspace(): Promise<void> {
+    const target = deleteTarget.value
+    if (target === null || actionBusy.value) return
+    actionBusy.value = true
+    actionError.value = null
+    try {
+        await ctx.workspaces.delete(target.workspaceId)
+        deleteOpen.value = false
+    } catch (error) {
+        actionError.value = error instanceof Error ? error.message : String(error)
+    } finally {
+        actionBusy.value = false
     }
 }
 </script>
@@ -283,72 +413,58 @@ function startNewSession(): void {
     user-select: none;
 }
 
-/* 全宽分段胶囊: 两个按钮等宽撑满 (对齐 Claude Desktop) */
 .mode-capsule {
-    background: rgba(var(--v-theme-on-surface), 0.05);
-    border-color: rgba(var(--v-theme-border), 0.3) !important;
+    background: rgba(var(--v-theme-on-surface), 0.045);
+    border-color: rgba(var(--v-theme-on-surface), 0.09) !important;
 }
 
-.capsule-btn {
+.mode-button {
     flex: 1 1 0;
-    border: none;
-    background: transparent;
-    color: rgb(var(--v-theme-on-surface));
-    opacity: 0.6;
+    letter-spacing: 0;
+}
+
+.sidebar-search :deep(.v-field) {
+    --v-field-padding-start: 12px;
+    box-shadow: none;
+    background: rgba(var(--v-theme-on-surface), 0.045);
+}
+
+.workspace-header,
+.session-item {
     cursor: pointer;
-    transition: all 0.15s ease;
 }
 
-.capsule-btn.active {
-    background: rgba(var(--v-theme-on-surface), 0.15);
-    opacity: 1;
-    font-weight: 600;
-}
-
-.new-session-btn {
-    letter-spacing: 0.2px;
-}
-
-.workspace-header:hover {
-    background: rgba(var(--v-theme-on-surface), 0.04);
-}
-
-/* chevron 仅悬停组头时显示, 折叠功能保留 */
-.workspace-chevron {
-    opacity: 0;
-    transition: opacity 0.15s ease;
-}
-
-.workspace-header:hover .workspace-chevron {
-    opacity: 1;
+.workspace-header:hover,
+.session-item:hover {
+    background: rgba(var(--v-theme-on-surface), 0.055);
 }
 
 .session-item {
-    color: rgb(var(--v-theme-on-surface));
-    opacity: 0.8;
-    transition: all 0.12s ease;
-}
-
-.session-item:hover {
-    opacity: 1;
-    background: rgba(var(--v-theme-on-surface), 0.06);
+    min-height: 32px;
+    color: rgba(var(--v-theme-on-surface), 0.78);
 }
 
 .session-item.active {
-    opacity: 1;
     background: rgba(var(--v-theme-primary), 0.12);
     color: rgb(var(--v-theme-primary));
     font-weight: 500;
 }
 
-/* 空心圆状态点: 描边着色, 透明填充 (对齐参考图) */
+.session-menu {
+    opacity: 0;
+}
+
+.session-item:hover .session-menu,
+.session-item.active .session-menu,
+.session-menu:focus-visible {
+    opacity: 1;
+}
+
 .status-ring {
     width: 8px;
     height: 8px;
+    border: 1.5px solid rgba(var(--v-theme-on-surface), 0.28);
     border-radius: 50%;
-    box-sizing: border-box;
-    border: 1.5px solid rgba(var(--v-theme-on-surface), 0.3);
-    background: transparent;
 }
 
 .status-ring.blue {
@@ -359,17 +475,16 @@ function startNewSession(): void {
     border-color: #f5a623;
 }
 
-.status-ring.idle {
-    border-color: rgba(var(--v-theme-on-surface), 0.3);
+.status-ring.green {
+    border-color: #55a66f;
 }
 
-.settings-direct-btn {
-    color: rgb(var(--v-theme-on-surface));
-    opacity: 0.85;
+.show-more-btn {
+    color: rgba(var(--v-theme-on-surface), 0.6);
+    letter-spacing: 0;
 }
 
-.settings-direct-btn:hover {
-    opacity: 1;
-    background: rgba(var(--v-theme-on-surface), 0.08);
+.sidebar-footer {
+    border-top: 1px solid rgba(var(--v-theme-on-surface), 0.07);
 }
 </style>

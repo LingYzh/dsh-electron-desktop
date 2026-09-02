@@ -18,10 +18,16 @@
   ],
   "references": [
     {
+      "path": "../../packages/client/conversation"
+    },
+    {
       "path": "../../packages/client/web-vue"
     },
     {
       "path": "../../packages/client/ui-vue-app"
+    },
+    {
+      "path": "../../packages/client/ui-vue-conversation"
     },
     {
       "path": "../../packages/client/ui-vue-settings"

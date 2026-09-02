@@ -2,7 +2,7 @@
 
 [English](README.md) | 中文
 
-并行 Vue 前端的 Vuetify 应用外壳：带顶栏的 `v-app`、永久导航抽屉（默认设置、会话占位）以及 `<router-view>`。`mountVueShell(container, ctx, { root, router })` 是对 tsdown 安全的工厂；Vite 从 `./src/*` 编译 `.vue` 文件。
+并行 Vue 前端的 Vuetify 应用外壳：`v-app`、Claude Desktop 风格的响应式工作区与会话侧栏、设置模态框以及 `<router-view>`。默认路由是 `/vue/chat`。`mountVueShell(container, ctx, { root, router })` 是对 tsdown 安全的工厂；Vite 从 `./src/*` 编译 `.vue` 文件。
 
 ## 模型体验
 
@@ -14,4 +14,4 @@
 
 ## 已知限制与暂缓事项
 
-- **主题 token 使用 Vuetify 自带方案** — 第一页不映射 `--dsw-*` 产品 token；该映射留到后续外壳迁移。
+- **主题 token 使用 Vuetify 自带方案** — 外壳不依赖 React 的 `--dsw-*` 产品 token。

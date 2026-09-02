@@ -233,6 +233,8 @@ export function ModelListEditor(props: ModelListEditorProps): ReactNode {
     try {
       const response = await api.llm.discoverModels({
         settingsNs: probe.settingsNs,
+        // 表单里草拟了 URL 就问端点；只有已知路由、没动端点时才读适配器本地目录
+        source: probe.baseURL !== undefined && probe.baseURL.length > 0 ? 'endpoint' : 'builtin',
         ...probe.provider === undefined ? {} : { provider: probe.provider },
         ...probe.baseURL === undefined || probe.baseURL.length === 0 ? {} : { baseURL: probe.baseURL },
         ...probe.api === undefined ? {} : { api: probe.api },

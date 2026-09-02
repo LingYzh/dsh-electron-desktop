@@ -4,7 +4,7 @@
 
 本仓库将 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness)（`dsh`）封装进 Electron，使 agent harness（智能体框架）作为桌面应用运行。harness 仍采用**一切皆插件**的架构，并由 [Cordis](https://github.com/cordiverse/cordis) 驱动，其设计参见论文 [_A Programming Paradigm for Spatiotemporal Composability_](https://github.com/cordiverse/paper)。
 
-Electron（`apps/desktop`）在进程内启动同一套 `dsh web` Host，并加载 GUI。`/` 仍是原版 React GUI。并行的 Vue 3 + Vuetify GUI 挂在 `/vue/`。在会话等页面改写成 `ui-vue-*` 包之前，Chat 与其余产品 UI 仍留在 React GUI。Vue 的默认路由是设置 → 模型。
+Electron（`apps/desktop`）在进程内启动同一套 `dsh web` Host，并加载 GUI。`/` 仍是原版 React GUI。并行的 Vue 3 + Vuetify GUI 挂在 `/vue/`，默认进入 Claude Desktop 风格的会话页面，并共享 Host 提供的设置页面。
 
 本仓库沿用上游的预发布立场：磁盘格式与公开 API 均不作兼容承诺。
 
@@ -79,7 +79,9 @@ Vue 页面文件：
 
 - Vite 入口：[`apps/web-vue`](apps/web-vue/README.zh.md)
 - 启动内核：[`packages/client/web-vue`](packages/client/web-vue/README.zh.md)
-- 应用外壳：[`packages/client/ui-vue-app`](packages/client/ui-vue-app/README.zh.md)（`App.vue`、会话占位页）
+- 共享会话领域：[`packages/client/conversation`](packages/client/conversation/README.zh.md)
+- 应用外壳：[`packages/client/ui-vue-app`](packages/client/ui-vue-app/README.zh.md)（`App.vue`、工作区与会话导航）
+- 会话页面：[`packages/client/ui-vue-conversation`](packages/client/ui-vue-conversation/README.zh.md)
 - 设置页：[`packages/client/ui-vue-settings`](packages/client/ui-vue-settings/README.zh.md)（`ModelsPage.vue`、`PluginsPage.vue`）
 
 该拆分记录在[并行 Vue 前端 Agent Note](.agents/notes/implemented/architecture/2026-08-27-parallel-vue-vuetify-frontend.zh.md)。

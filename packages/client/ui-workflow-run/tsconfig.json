@@ -18,6 +18,9 @@
       "path": "../runtime"
     },
     {
+      "path": "../conversation"
+    },
+    {
       "path": "../ui-conversation"
     },
     {

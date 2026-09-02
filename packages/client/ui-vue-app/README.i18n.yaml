@@ -2,5 +2,5 @@
 # side as of the last confirmed-consistent state. Both languages carry equal authority;
 # after editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write packages/client/ui-vue-app/README.md
-README.md: 81415a725ad67c04258da2aa3d7b1c09813b33a7
-README.zh.md: 92fff583d7ddc62fb2a6f95f0def1353bc4b6fd4
+README.md: d8813791024c8a9c3f56f5ff401946c974638cbe
+README.zh.md: 81fb11b729e24d404697376f001ca2fd4f1a26f3

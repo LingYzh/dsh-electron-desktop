@@ -1,7 +1,7 @@
 import { memo, useMemo } from 'react'
 import { JsonBlock } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { ChatNodeOwnerProps, ChatViewSlotProps } from '../contract/slots.ts'
-import type { ChatNode } from '../contract/chat-nodes.ts'
+import type { ChatNode } from '@deepseek-ai/dsh-client-conversation/client'
 import css from './ChatView.module.css'
 
 interface ChatNodeSeatProps extends ChatNodeOwnerProps {

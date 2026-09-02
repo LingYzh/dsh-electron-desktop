@@ -2,7 +2,9 @@
     <v-app class="claude-desktop-root">
         <!-- 左侧沉浸式侧边栏 -->
         <v-navigation-drawer
-            permanent
+            v-model="drawerOpen"
+            :temporary="!mdAndUp"
+            :permanent="mdAndUp"
             width="260"
             class="border-e claude-drawer"
         >
@@ -11,6 +13,15 @@
 
         <!-- 右侧主工作区 (会话区域) -->
         <v-main class="main-content-area">
+            <v-btn
+                v-if="!mdAndUp && !drawerOpen"
+                class="mobile-nav-button"
+                icon="mdi-menu"
+                size="small"
+                elevation="3"
+                aria-label="打开侧栏"
+                @click="drawerOpen = true"
+            />
             <router-view />
         </v-main>
 
@@ -21,7 +32,7 @@
 
 <script setup lang="ts">
 import { ref, onMounted, onUnmounted } from 'vue'
-import { useTheme } from 'vuetify'
+import { useDisplay, useTheme } from 'vuetify'
 import ClaudeSidebar from './ClaudeSidebar.vue'
 import ClaudeSettingsModal from './ClaudeSettingsModal.vue'
 import { useThemeController } from './theme.ts'
@@ -29,8 +40,10 @@ import { useThemeController } from './theme.ts'
 // 在根组件挂载的第一时间初始化全局主题，确保初次加载即生效用户偏好
 const theme = useTheme()
 useThemeController(theme)
+const { mdAndUp } = useDisplay()
 
 const settingsOpen = ref(false)
+const drawerOpen = ref(true)
 
 function handleKeydown(e: KeyboardEvent): void {
     // 支持全局快捷键 Ctrl+, 或 Cmd+, 打开设置
@@ -65,7 +78,14 @@ onUnmounted(() => {
 .main-content-area {
     background-color: rgb(var(--v-theme-background)) !important;
     height: 100vh;
-    overflow-y: auto;
+    overflow: hidden;
+}
+
+.mobile-nav-button {
+    position: fixed;
+    z-index: 20;
+    top: 12px;
+    left: 12px;
 }
 </style>
 <!-- 全局滚动条样式必须内联在此: ui-vue-app 的 main 指向 lib/index.js,

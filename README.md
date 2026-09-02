@@ -4,7 +4,7 @@ English | [中文](README.zh.md)
 
 This repository wraps [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) (`dsh`) in Electron so the agent harness runs as a desktop application. The harness still uses an architecture where **everything is a plugin**, powered by [Cordis](https://github.com/cordiverse/cordis), whose design is described in [_A Programming Paradigm for Spatiotemporal Composability_](https://github.com/cordiverse/paper).
 
-Electron (`apps/desktop`) starts the same `dsh web` Host in-process and loads the GUI. `/` remains the original React GUI. A parallel Vue 3 + Vuetify GUI is served at `/vue/`. Chat and the rest of the product UI stay on the React GUI until those pages exist as `ui-vue-*` packages. The Vue default route is Settings → Models.
+Electron (`apps/desktop`) starts the same `dsh web` Host in-process and loads the GUI. `/` remains the original React GUI. A parallel Vue 3 + Vuetify GUI is served at `/vue/`, with a Claude Desktop-style conversation as its default route and shared Host-backed settings pages.
 
 This tree follows the upstream pre-release stance: there is no compatibility promise for on-disk formats or public APIs.
 
@@ -79,7 +79,9 @@ Vue page files:
 
 - Vite entry: [`apps/web-vue`](apps/web-vue/README.md)
 - Boot kernel: [`packages/client/web-vue`](packages/client/web-vue/README.md)
-- Application chrome: [`packages/client/ui-vue-app`](packages/client/ui-vue-app/README.md) (`App.vue`, chat placeholder)
+- Shared conversation domain: [`packages/client/conversation`](packages/client/conversation/README.md)
+- Application chrome: [`packages/client/ui-vue-app`](packages/client/ui-vue-app/README.md) (`App.vue`, workspace/session navigation)
+- Conversation page: [`packages/client/ui-vue-conversation`](packages/client/ui-vue-conversation/README.md)
 - Settings pages: [`packages/client/ui-vue-settings`](packages/client/ui-vue-settings/README.md) (`ModelsPage.vue`, `PluginsPage.vue`)
 
 The split is recorded in the [parallel Vue frontend Agent Note](.agents/notes/implemented/architecture/2026-08-27-parallel-vue-vuetify-frontend.md).

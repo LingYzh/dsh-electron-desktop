@@ -60,6 +60,7 @@
     { "path": "./packages/api/gateway/tsconfig.client.json" },
     { "path": "./packages/api/remotes/tsconfig.client.json" },
     { "path": "./packages/client/runtime" },
+    { "path": "./packages/client/conversation" },
     { "path": "./packages/extensions/cordis-client-runner" },
     { "path": "./packages/extensions/ui-cordis" },
     { "path": "./packages/test-support/client-runtime" },
@@ -99,6 +100,7 @@
     { "path": "./packages/client/web" },
     { "path": "./packages/client/web-vue" },
     { "path": "./packages/client/ui-vue-app" },
+    { "path": "./packages/client/ui-vue-conversation" },
     { "path": "./packages/client/ui-vue-settings" },
     { "path": "./apps/web" },
     { "path": "./apps/web-vue" }
