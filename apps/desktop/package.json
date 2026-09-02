@@ -260,7 +260,7 @@
     "electron": "^35.0.0",
     "electron-builder": "^25.1.8",
     "tsdown": "^0.22.2",
-    "tsx": "^4.22.4",
+    "tsx": "^4.23.5",
     "typescript": "^6.0.3"
   },
   "build": {
